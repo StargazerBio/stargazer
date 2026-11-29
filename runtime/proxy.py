@@ -55,17 +55,6 @@ are per user, shared by all of a user's pods, so they're kept under
 `restore_sign_ins()`, readable by the owner alone, saved by the same passes as
 the volume when they change, and deleted from the store on a sign-out.
 
-**Sessions.** Claude Code's transcripts for the notebook
-(`~/.claude/projects/<key>/`, where the key is the working directory with
-every character that isn't a letter or digit made a `-`) are kept under
-`<STARGAZER_WORKSPACE_ROOT>/users/<subject>/claude-sessions/<key>/`, keyed by
-the notebook's folder as the pod names it, which is the same in every pod. The
-local directory is keyed by the folder's resolved path, since Claude Code
-resolves symlinks and a mounted volume is one. An editing pod restores them
-after the mount, so the agent panel's `session/load` and `claude --resume` find
-the session in the next pod; the same passes save what changed. Nothing is ever
-deleted from the store.
-
 **Agents.** The terminal and the agents are marimo's own. marimo's agent panel
 dials each agent at a fixed port on the page's host, which a hosted pod
 doesn't serve, so every `text/html` response gets a script spliced in before
@@ -113,7 +102,6 @@ spec: [docs/architecture/runtime.md](../docs/architecture/runtime.md)
 import asyncio
 import json
 import os
-import re
 import sys
 import tomllib
 from contextlib import asynccontextmanager, suppress
@@ -232,10 +220,6 @@ AGENT_SIGN_INS = (
 # stored, relative to the home directory. Seeded at proxy startup from what
 # `restore_sign_ins()` put back, so nothing re-uploads needlessly.
 _sign_ins_synced: dict[str, tuple[int, int]] = {}
-
-# Relative path -> (size, mtime) of each Claude session file as it was last
-# stored, relative to the notebook's local project directory.
-_sessions_synced: dict[str, tuple[int, int]] = {}
 
 _storage_ready = False
 
@@ -464,80 +448,6 @@ def _seed_from_disk() -> None:
     for rel in AGENT_SIGN_INS:
         with suppress(FileNotFoundError):
             _sign_ins_synced.setdefault(rel, _stamp(Path.home() / rel))
-
-
-def _claude_key(path: Path) -> str:
-    """The name Claude Code gives a working directory's transcript directory."""
-    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
-
-
-def _sessions_dirs() -> tuple[str, Path] | None:
-    """The store prefix and local directory of the notebook's Claude sessions.
-
-    None when the store isn't configured or the pod has no notebook path.
-    """
-    notebook = os.environ.get("SG_NOTEBOOK_PATH")
-    prefix = _user_prefix("claude-sessions")
-    if prefix is None or not notebook:
-        return None
-    folder = Path(notebook).parent
-    local = Path.home() / ".claude" / "projects" / _claude_key(folder.resolve())
-    return f"{prefix}/{_claude_key(folder)}", local
-
-
-async def restore_sessions() -> None:
-    """Put the notebook's stored Claude sessions back, in edit mode only.
-
-    Called after the volume is mounted, since the local directory's name comes
-    from where the folder's symlink points. What it restores is recorded as
-    already stored. A failure is logged, never raised.
-    """
-    dirs = _sessions_dirs()
-    if dirs is None or os.environ.get("SG_NOTEBOOK_MODE") != "edit":
-        return
-    prefix, local = dirs
-    try:
-        _init_storage()
-        n = await _download_prefix(prefix, local)
-        for path in sorted(local.rglob("*")):
-            if path.is_file():
-                _sessions_synced[path.relative_to(local).as_posix()] = _stamp(path)
-        if n:
-            print(f"[sg] restored {n} Claude session file(s)")
-    except Exception as exc:
-        print(f"[sg] restoring Claude sessions failed: {exc}")
-
-
-async def save_sessions() -> list[str]:
-    """Save each Claude session file that changed; return what was saved.
-
-    Files whose size and modification time match what was last stored aren't
-    read, and nothing is deleted from the store. A failed upload is logged and
-    retried on the next pass.
-    """
-    dirs = _sessions_dirs()
-    if dirs is None:
-        return []
-    prefix, local = dirs
-    _init_storage()
-    changed = []
-    for path in sorted(local.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(local).as_posix()
-        try:
-            stamp = _stamp(path)
-            if _sessions_synced.get(rel) == stamp:
-                continue
-            await _upload(f"{prefix}/{rel}", path.read_bytes())
-        except Exception as exc:
-            print(f"[sg] saving Claude session {rel} failed: {exc}")
-            continue
-        _sessions_synced[rel] = stamp
-        changed.append(rel)
-    if changed:
-        print(f"[sg] saved Claude sessions {', '.join(changed)}")
-    return changed
 
 
 async def _upload(uri: str, data: bytes) -> None:
@@ -773,7 +683,7 @@ def _save_interval() -> float:
 
 
 async def _save_pass(*, final: bool = False) -> None:
-    """One save: the notebook's volume, the agents' sign-ins, then the Claude sessions.
+    """One save: the notebook's volume, then the agents' sign-ins.
 
     Each is tried on its own, so a failure in one is logged and never keeps the
     other from saving or stops the pod.
@@ -787,10 +697,6 @@ async def _save_pass(*, final: bool = False) -> None:
         await save_sign_ins()
     except Exception as exc:
         print(f"[sg] saving sign-ins failed: {exc}")
-    try:
-        await save_sessions()
-    except Exception as exc:
-        print(f"[sg] saving Claude sessions failed: {exc}")
 
 
 async def _save_loop(interval: float) -> None:
@@ -805,8 +711,8 @@ async def lifespan(_: FastAPI):
     """Mount the notebook's volume, run the save loop while serving, and save
     once more on shutdown.
 
-    Nothing in the pod outlives it but the volume's versions, the sign-ins and
-    the Claude sessions, so a change not committed before the pod idles is lost. With the interval
+    Nothing in the pod outlives it but the volume's versions and the sign-ins,
+    so a change not committed before the pod idles is lost. With the interval
     at 0 there's no loop, and this last pass is the only save. Flyte's `fserve`
     wrapper is PID 1 and forwards the Knative SIGTERM to its one direct child;
     the launch script's `exec` chain (args prepend `exec`, then the script
@@ -817,7 +723,6 @@ async def lifespan(_: FastAPI):
     global _notebook
     _seed_from_disk()
     _notebook = await _open_notebook()
-    await restore_sessions()
     interval = _save_interval()
     loop_task = asyncio.create_task(_save_loop(interval)) if interval > 0 else None
     yield
