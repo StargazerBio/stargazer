@@ -55,9 +55,9 @@ are per user, shared by all of a user's pods, so they're kept under
 `restore_sign_ins()`, readable by the owner alone, saved by the same passes as
 the volume when they change, and deleted from the store on a sign-out.
 
-**Sessions.** Claude Code's transcripts for the notebook (`~/.claude/projects/<key>/`,
-where the key is the working directory with every character that isn't a
-letter or digit made a `-`) are kept under
+**Sessions.** Claude Code's transcripts for the notebook
+(`~/.claude/projects/<key>/`, where the key is the working directory with
+every character that isn't a letter or digit made a `-`) are kept under
 `<STARGAZER_WORKSPACE_ROOT>/users/<subject>/claude-sessions/<key>/`, keyed by
 the notebook's folder as the pod names it, which is the same in every pod. The
 local directory is keyed by the folder's resolved path, since Claude Code
@@ -805,9 +805,8 @@ async def lifespan(_: FastAPI):
     """Mount the notebook's volume, run the save loop while serving, and save
     once more on shutdown.
 
-    Nothing in the pod outlives it but the volume's versions, the sign-ins and the
-    Claude sessions,
-    so a change not committed before the pod idles is lost. With the interval
+    Nothing in the pod outlives it but the volume's versions, the sign-ins and
+    the Claude sessions, so a change not committed before the pod idles is lost. With the interval
     at 0 there's no loop, and this last pass is the only save. Flyte's `fserve`
     wrapper is PID 1 and forwards the Knative SIGTERM to its one direct child;
     the launch script's `exec` chain (args prepend `exec`, then the script
