@@ -16,11 +16,13 @@
 #   1. Storage signed URLs: localhost:30002 → rustfs-svc.flyte:9000
 #   2. Serving domain: `.localhost` → devbox.stargazer.bio (Knative and Flyte)
 #   3. CoreDNS wildcard: *.devbox.stargazer.bio → the node's IP
-#   4. The PINATA_JWT task secret
-#   5. The asset index's Postgres server (devbox/postgres.yaml)
-#   6. Clearing Flyte's local cache in every checkout of this repo, and of
+#   4. Knative's request-timeout cap: 600 s → 1200 s, which notebook pods
+#      ask for
+#   5. The PINATA_JWT task secret
+#   6. The asset index's Postgres server (devbox/postgres.yaml)
+#   7. Clearing Flyte's local cache in every checkout of this repo, and of
 #      the infra checkout INFRA_CHECKOUT names, if any
-#   7. Checks, and DNS on this machine (printed; applied with --laptop)
+#   8. Checks, and DNS on this machine (printed; applied with --laptop)
 #
 # What it can't fix:
 #   - The devbox drops `secrets=` on an AppEnvironment. flyte-binary never
@@ -62,6 +64,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(dirname "$HERE")"
 DOMAIN="devbox.stargazer.bio"
 MANIFEST="/var/lib/rancher/k3s/server/manifests/flyte.yaml"
+MAX_TIMEOUT=1200
 DRY_RUN=0
 DO_LAPTOP=0
 VERIFY_POD=0
@@ -112,7 +115,7 @@ log "Target container=$CONTAINER  dry-run=$DRY_RUN"
 #      itself, so every code-bundle upload from a pod (`flyte.serve` in the
 #      dashboard) fails with "All connection attempts failed". The in-cluster
 #      service name works from pods, as real S3 URLs do in production. This
-#      machine then needs that name too (step 7).
+#      machine then needs that name too (step 8).
 #   2. Apps are served under `.localhost`, and glibc answers `*.localhost`
 #      without asking any nameserver, so no DNS change makes `App.endpoint`
 #      resolve in a pod. A normal domain fixes it with no devbox branch in the
@@ -182,7 +185,22 @@ run kc rollout status deployment/coredns -n kube-system --timeout=120s \
 ok "coredns restart issued"
 
 # ---------------------------------------------------------------------------
-# 4. The PINATA_JWT secret. Every task environment declares it
+# 4. Knative's request-timeout cap. A notebook app asks for a 20-minute request
+#    timeout (the infra repo's app/per_notebook.py), since the platform cuts an
+#    open websocket at it. Knative caps a revision's timeout at 600 s by
+#    default, so its webhook refuses the app and no notebook launches
+#    ("expected 0 <= 1200 <= 600: spec.template.spec.timeoutSeconds"). Apps
+#    that set no timeout keep the 300 s default. The addon manifest ships this
+#    ConfigMap empty, so, unlike the keys steps 1 and 2 change, a patched-in key
+#    survives the controller's re-renders.
+# ---------------------------------------------------------------------------
+log "Raising Knative's request-timeout cap to ${MAX_TIMEOUT}s"
+run kc patch cm config-defaults -n knative-serving --type merge \
+    -p "{\"data\":{\"max-revision-timeout-seconds\":\"$MAX_TIMEOUT\"}}"
+ok "max-revision-timeout-seconds=$MAX_TIMEOUT"
+
+# ---------------------------------------------------------------------------
+# 5. The PINATA_JWT secret. Every task environment declares it
 #    (STARGAZER_SECRETS), and the pod webhook refuses a pod whose declared
 #    secret doesn't exist ("none of the secret managers injected secret"), so
 #    without it no task runs. Flyte has no optional secrets. Union has it
@@ -211,7 +229,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 5. The asset index's Postgres server. On Union each user's index is their
+# 6. The asset index's Postgres server. On Union each user's index is their
 #    table on Aurora DSQL, which there's no local stand-in for; here one
 #    Postgres server serves the dashboard and every pod. Applied on every run;
 #    an unchanged spec is a no-op.
@@ -227,7 +245,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Clear Flyte's local cache. Recreating the devbox wipes its registry and
+# 7. Clear Flyte's local cache. Recreating the devbox wipes its registry and
 #    object store, but the SDK's cache on this machine survives (entries last
 #    a day) and skips work whose artifacts are gone. With a cached image the
 #    build is skipped and the retag fails ("…dashboard:<hash>: not found").
@@ -266,6 +284,8 @@ if [ "$DRY_RUN" = 0 ]; then
     grep -q "baseDomain: $DOMAIN" <<<"$cm" && ok "baseDomain=$DOMAIN" || warn "baseDomain not set to $DOMAIN"
     kc get cm coredns-custom -n kube-system -o name >/dev/null 2>&1 \
         && ok "coredns-custom present" || warn "coredns-custom missing"
+    [ "$(kc get cm config-defaults -n knative-serving -o jsonpath='{.data.max-revision-timeout-seconds}' 2>/dev/null)" = "$MAX_TIMEOUT" ] \
+        && ok "Knative request-timeout cap=${MAX_TIMEOUT}s" || warn "Knative request-timeout cap not ${MAX_TIMEOUT}s — notebooks can't launch"
     flyte_cli get secret 2>/dev/null | grep -q PINATA_JWT \
         && ok "PINATA_JWT secret present" || warn "PINATA_JWT secret missing — task pods will be rejected"
     [ "$(kc get deployment postgres -n stargazer -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" = 1 ] \
@@ -282,7 +302,7 @@ if [ "$DRY_RUN" = 0 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 7. DNS on this machine (macOS, sudo), once per machine. Printed by default;
+# 8. DNS on this machine (macOS, sudo), once per machine. Printed by default;
 #    applied with --laptop.
 #
 #    - rustfs-svc.flyte → 127.0.0.1, plus a port-forward to it on :9000, so
