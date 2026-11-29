@@ -19,10 +19,11 @@
 #      proxy module's `restore_sign_ins()`. A new user, or a deploy without a
 #      store, restores none.
 #   2. In the background, wait for the notebook's file to exist, which for a
-#      volume is the proxy mounting it (step 4), then pin the header's Python
-#      to the image's own minor version when it pins none, so pixi's sandbox
-#      doesn't take conda-forge's newest and fail, and copy an old header's uv
-#      source for the SDK to where pixi reads it. Then start marimo on
+#      volume is the proxy mounting it (step 4), then link Claude Code's
+#      sessions (`~/.claude/projects`) into a volume notebook's folder, pin the
+#      header's Python to the image's own minor version when it pins none, so
+#      pixi's sandbox doesn't take conda-forge's newest and fail, and copy an
+#      old header's uv source for the SDK to where pixi reads it. Then start marimo on
 #      127.0.0.1:8081 in pixi's sandbox mode (the notebook's PEP 723 header
 #      drives its environment, conda and PyPI packages both), watching the
 #      notebook's file in edit mode, in a volume notebook's folder (else in
@@ -90,6 +91,14 @@ start_marimo() {
     sleep 0.5
     waited=$((waited + 1))
   done
+
+  # Claude Code's sessions live in the notebook's volume, so the save passes
+  # commit them with the notebook and the next pod resumes them. The pod holds
+  # one notebook, so every session here is this notebook's.
+  if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
+    mkdir -p "${WORKDIR}/.claude-sessions" "${HOME}/.claude"
+    ln -sfn "${WORKDIR}/.claude-sessions" "${HOME}/.claude/projects"
+  fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's
   # sandbox, which marimo's own packages may not have builds for, and the
