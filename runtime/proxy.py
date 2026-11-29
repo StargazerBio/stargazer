@@ -15,7 +15,6 @@ Union (`SG_AUTH_ISSUER` set) `_TokenGate` checks every HTTP and websocket
 request for a token the issuer signed, `X-User-Token`, whose subject is the
 owner (`SG_OWNER_SUBJECT`) or one of `SG_ADMIN_SUBJECTS`: 401 without one, 403
 for anyone else. The dashboard checks its own requests the same way.
-`SG_OWNER_SUBJECT` also keys where the pod keeps the agents' sign-ins.
 Platform cookies and `X-User-*` headers are stripped before anything reaches
 marimo, so notebook code never sees the visitor's platform token through a
 request.
@@ -48,12 +47,6 @@ object that's gone with 404, which obstore raises as the same
 life, logs each version it commits after that by locator, and the page carries
 a banner saying its changes no longer reach the notebook. A commit or write
 that fails for any other reason is logged and tried again on the next pass.
-
-**Sign-ins.** The agents' sign-ins (`AGENT_SIGN_INS`, in the home directory)
-are per user, shared by all of a user's pods, so they're kept under
-`<STARGAZER_WORKSPACE_ROOT>/users/<subject>/agents/`: put back at launch by
-`restore_sign_ins()`, readable by the owner alone, saved by the same passes as
-the volume when they change, and deleted from the store on a sign-out.
 
 **Agents.** The terminal and the agents are marimo's own. marimo's agent panel
 dials each agent at a fixed port on the page's host, which a hosted pod
@@ -133,6 +126,8 @@ _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 # whole, so this is tidiness, not a boundary.
 _AGENT_SECRET_KEYS = {"PINATA_JWT"}
 _AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
+# The agent's own sign-in, the one secret-shaped var it needs.
+_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN"}
 
 # The agents marimo's panel can start, each speaking the Agent Client Protocol
 # on stdio, one process per panel connection, installed on PATH by the image
@@ -206,21 +201,6 @@ display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
 # connections), short for readiness probes.
 _upstream: httpx.AsyncClient | None = None
 
-# Where the agents keep a sign-in, relative to the home directory: Claude
-# Code's credentials and its account state, which it asks to set up again
-# without, and OpenCode's credentials. Nothing else in the home directory is
-# kept.
-AGENT_SIGN_INS = (
-    ".claude/.credentials.json",
-    ".claude.json",
-    ".local/share/opencode/auth.json",
-)
-
-# Relative path -> (size, mtime) of each of `AGENT_SIGN_INS` as it was last
-# stored, relative to the home directory. Seeded at proxy startup from what
-# `restore_sign_ins()` put back, so nothing re-uploads needlessly.
-_sign_ins_synced: dict[str, tuple[int, int]] = {}
-
 _storage_ready = False
 
 # The notebook volume this pod holds, once `lifespan` has mounted it.
@@ -250,11 +230,6 @@ def _forwardable(headers) -> dict[str, str]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Agent sign-ins: per user, in the workspace store
-# ---------------------------------------------------------------------------
-
-
 def _init_storage() -> None:
     """Configure the Flyte client in-cluster once, so storage credentials resolve.
 
@@ -267,72 +242,6 @@ def _init_storage() -> None:
     if os.environ.get("_U_EP_OVERRIDE"):
         flyte.init_in_cluster()
     _storage_ready = True
-
-
-def _user_prefix(kind: str) -> str | None:
-    """`<root>/users/<owner>/<kind>`, or None when the store isn't configured.
-
-    Same layout as `app.workspace_store.workspace_uri`.
-    """
-    root = os.environ.get("STARGAZER_WORKSPACE_ROOT", "").rstrip("/")
-    owner = os.environ.get("SG_OWNER_SUBJECT", "")
-    if not root or not owner:
-        return None
-    return f"{root}/users/{owner}/{kind}"
-
-
-def _stamp(path: Path) -> tuple[int, int]:
-    """A file's size and modification time, which say whether it changed."""
-    st = path.stat()
-    return st.st_size, st.st_mtime_ns
-
-
-async def _download_prefix(prefix: str, dest: Path) -> int:
-    """Copy every object under `prefix` to its relative path under `dest`.
-
-    Returns how many were written. A missing prefix (a new user) writes none.
-    """
-    fs = flyte.storage.get_underlying_filesystem(path=prefix)
-    try:
-        entries = await asyncio.to_thread(fs.find, prefix)
-    except FileNotFoundError:
-        return 0
-    # `find` names objects without the URI scheme (`bucket/key` on S3).
-    base = fs._strip_protocol(prefix).rstrip("/") + "/"
-    count = 0
-    for entry in entries:
-        rel = str(entry).removeprefix(base)
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        chunks = [c async for c in flyte.storage.get_stream(f"{prefix}/{rel}")]
-        target.write_bytes(b"".join(chunks))
-        count += 1
-    return count
-
-
-async def restore_sign_ins_async() -> None:
-    """Async body of `restore_sign_ins()`."""
-    prefix = _user_prefix("agents")
-    if prefix is None:
-        print("[sg] workspace store not configured; no agent sign-ins to restore")
-        return
-    _init_storage()
-    home = Path.home()
-    n = await _download_prefix(prefix, home)
-    for rel in AGENT_SIGN_INS:
-        with suppress(FileNotFoundError):
-            (home / rel).chmod(0o600)
-    if n:
-        print(f"[sg] restored {n} agent sign-in file(s)")
-
-
-def restore_sign_ins() -> None:
-    """Put the owner's stored agent sign-ins back in the home directory.
-
-    Run by the launch script, as its own process, before marimo starts. A new
-    user, or a deploy without a store, restores none.
-    """
-    asyncio.run(restore_sign_ins_async())
 
 
 def _script_header(lines: list[str]) -> tuple[int, int, dict] | None:
@@ -437,73 +346,15 @@ def use_image_sdk(notebook: str | Path) -> None:
     path.write_text("".join(lines), encoding="utf-8", newline="")
 
 
-def _seed_from_disk() -> None:
-    """Record each agent sign-in now in the home directory as already stored.
-
-    Called by `lifespan` at proxy startup, after the launch script's
-    `restore_sign_ins()` (a separate process), so the first pass doesn't
-    re-upload what was just downloaded. It's also what a later pass may delete
-    from the store: only sign-ins this pod knew about.
-    """
-    for rel in AGENT_SIGN_INS:
-        with suppress(FileNotFoundError):
-            _sign_ins_synced.setdefault(rel, _stamp(Path.home() / rel))
-
-
-async def _upload(uri: str, data: bytes) -> None:
-    """Write one file's bytes as one object (one PUT, atomic per object)."""
-    parent = uri.rsplit("/", 1)[0]
-    # Object stores have no directories; a local root does. A no-op on S3.
-    fs = flyte.storage.get_underlying_filesystem(path=parent)
-    await asyncio.to_thread(fs.makedirs, parent, exist_ok=True)
-    await flyte.storage.put_stream(data, to_path=uri)
-
-
-def _delete_sync(uri: str) -> None:
-    """Remove one object; one already gone counts as deleted."""
-    with suppress(FileNotFoundError):
-        flyte.storage.get_underlying_filesystem(path=uri).rm(uri)
-
-
-async def save_sign_ins() -> list[str]:
-    """Save each agent sign-in that changed; return what was saved or deleted.
-
-    One whose size and modification time match what was last stored isn't
-    read. One this pod restored or saved that's gone from the home directory
-    was signed out of, and is deleted from the store. A failed upload or
-    delete is logged and retried on the next pass rather than raised.
-    """
-    prefix = _user_prefix("agents")
-    if prefix is None:
-        return []
-    _init_storage()
-    changed = []
-    for rel in AGENT_SIGN_INS:
-        path = Path.home() / rel
-        try:
-            if not path.is_file():
-                if rel in _sign_ins_synced:
-                    await asyncio.to_thread(_delete_sync, f"{prefix}/{rel}")
-                    del _sign_ins_synced[rel]
-                    changed.append(rel)
-                continue
-            stamp = _stamp(path)
-            if _sign_ins_synced.get(rel) == stamp:
-                continue
-            await _upload(f"{prefix}/{rel}", path.read_bytes())
-        except Exception as exc:
-            print(f"[sg] saving sign-in {rel} failed: {exc}")
-            continue
-        _sign_ins_synced[rel] = stamp
-        changed.append(rel)
-    if changed:
-        print(f"[sg] saved sign-ins {', '.join(changed)}")
-    return changed
-
-
 # ---------------------------------------------------------------------------
 # The notebook's volume
 # ---------------------------------------------------------------------------
+
+
+def _stamp(path: Path) -> tuple[int, int]:
+    """A file's size and modification time, which say whether it changed."""
+    st = path.stat()
+    return st.st_size, st.st_mtime_ns
 
 
 def _manifest_target(uri: str):
@@ -683,20 +534,13 @@ def _save_interval() -> float:
 
 
 async def _save_pass(*, final: bool = False) -> None:
-    """One save: the notebook's volume, then the agents' sign-ins.
-
-    Each is tried on its own, so a failure in one is logged and never keeps the
-    other from saving or stops the pod.
-    """
+    """One save of the notebook's volume; a failure is logged, never raised, so it
+    can't stop the pod."""
     try:
         if _notebook is not None:
             await _notebook.save(final=final)
     except Exception as exc:
         print(f"[sg] saving the notebook failed: {exc}")
-    try:
-        await save_sign_ins()
-    except Exception as exc:
-        print(f"[sg] saving sign-ins failed: {exc}")
 
 
 async def _save_loop(interval: float) -> None:
@@ -711,17 +555,16 @@ async def lifespan(_: FastAPI):
     """Mount the notebook's volume, run the save loop while serving, and save
     once more on shutdown.
 
-    Nothing in the pod outlives it but the volume's versions and the sign-ins,
-    so a change not committed before the pod idles is lost. With the interval
-    at 0 there's no loop, and this last pass is the only save. Flyte's `fserve`
-    wrapper is PID 1 and forwards the Knative SIGTERM to its one direct child;
+    Nothing in the pod outlives it but the volume's versions, so a change not
+    committed before the pod idles is lost. With the
+    interval at 0 there's no loop, and this last pass is the only save. Flyte's
+    `fserve` wrapper is PID 1 and forwards the Knative SIGTERM to its one direct child;
     the launch script's `exec` chain (args prepend `exec`, then the script
     `exec`s uvicorn) makes uvicorn that direct child, so it receives SIGTERM
     and runs this hook. See runtime/launch-notebook.sh — an intermediate shell
     anywhere in that chain would swallow the signal and skip it.
     """
     global _notebook
-    _seed_from_disk()
     _notebook = await _open_notebook()
     interval = _save_interval()
     loop_task = asyncio.create_task(_save_loop(interval)) if interval > 0 else None
@@ -863,7 +706,8 @@ def _agent_env() -> dict[str, str]:
     return {
         k: v
         for k, v in os.environ.items()
-        if k not in _AGENT_SECRET_KEYS and not k.endswith(_AGENT_SECRET_SUFFIXES)
+        if k in _AGENT_ENV_ALLOWED
+        or (k not in _AGENT_SECRET_KEYS and not k.endswith(_AGENT_SECRET_SUFFIXES))
     }
 
 

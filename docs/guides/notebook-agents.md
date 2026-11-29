@@ -4,7 +4,11 @@ The notebook editor carries two coding agents, **Claude Code** and **OpenCode**,
 
 ## Signing In
 
-Press ++ctrl+grave++ in the notebook to open its terminal and sign in once: run `claude` for Claude Code, or `opencode auth login` for OpenCode. A hosted notebook keeps your sign-in, and its Claude Code sessions, for your next session; the local image keeps it until the container stops.
+**Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
+
+**OpenCode.** Press ++ctrl+grave++ in the notebook to open its terminal and run `opencode auth login`, each time a notebook starts.
+
+Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
 ## Starting a Session
 
