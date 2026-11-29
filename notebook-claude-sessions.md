@@ -1,8 +1,9 @@
 ---
 title: notebook-claude-sessions
-status: doing
+status: review
 priority: normal
 created: 2026-11-29
+pr: 182
 ---
 
 Claude sessions in a notebook survive the pod. Today a session in the agent
@@ -39,7 +40,20 @@ beside the sign-ins.
 - [x] Unit tests in `tests/unit/test_proxy.py`
 - [x] Docs: the proxy's module docstring, `docs/architecture/runtime.md`
 - [x] Local: a session made in one container resumes in the next on the same store
-- [ ] Union, as the test account: a panel session resumes after the pod restarts
+- [x] Union, as the test account: a panel session resumes after the pod restarts
+
+## Verification
+
+- Unit tier: 323 passed.
+- Locally (two containers, one store): saved within one 5 s pass, restored by
+  the next container, ACP `session/load` replayed the turn.
+- Union, `u-pryce`, image `ghcr.io/stargazerbio/debug:notebook-claude-sessions`,
+  notebook `agent-mcp-probe` in edit mode: its folder resolves to `/uvol/mnt`;
+  a terminal transcript reached `claude-sessions/-workspace-agent-mcp-probe/`
+  in S3; after a deactivate and relaunch the new pod had it in
+  `~/.claude/projects/-uvol-mnt/`, `claude --resume` found it, the panel's
+  Claude tab reconnected to the same session with its history, and Claude
+  answered `pelican` from the first pod's turn. Torn down.
 
 ## Verification recipe: notebook-claude-sessions
 
@@ -85,7 +99,11 @@ create a workspace notebook, open it in edit mode, run step 3's command in
 its terminal from the notebook's folder, check
 `aws s3 ls --profile claude --recursive s3://stargazerbio-users/users/<subject>/claude-sessions/`,
 stop the app, open the notebook again, and check `ls ~/.claude/projects/*/`
-in the terminal and the restore line in the pod's log.
+in the terminal (a folder named after the mount, `-uvol-mnt`). For the panel,
+add a Claude tab to the page's `localStorage['marimo:acp:sessions:v1']` with
+the session's id as `externalAgentSessionId`, make it active and reload: the
+panel shows the session's history. marimo's terminal can be driven from the
+page with a websocket to `/terminal/ws` (send the command and `\r`).
 
 ### Gotchas
 
