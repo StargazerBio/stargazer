@@ -5,8 +5,7 @@ import it directly. Covered: what the proxy forwards from the platform-forwarded
 `X-User-Subject`, the signed-token gate on Union, what is (not) forwarded to
 marimo, the starting page while marimo is cold, the agent bridge, agent-redirect
 and refused-write banner injection and streaming passthrough, the notebook
-manifest's conditional writes against an in-memory object store, and the agents'
-sign-ins against a local store root through the real `flyte.storage` calls. The
+manifest's conditional writes against an in-memory object store. The
 upstream marimo server is faked with an `httpx.MockTransport` installed as the
 proxy's shared upstream client. The volume mount itself needs Union's broker and
 isn't covered here.
@@ -219,6 +218,19 @@ def test_agent_env_scrubs_named_secrets(monkeypatch):
 
     assert "PINATA_JWT" not in env
     assert env["PINATA_GATEWAY"] == "https://dweb.link"
+
+
+def test_agent_env_keeps_the_claude_sign_in_token(monkeypatch):
+    """The agent's own sign-in reaches it; every other secret-shaped var still doesn't."""
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-abc")
+    monkeypatch.setenv("SOME_TOKEN", "x")
+    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
+
+    env = proxy._agent_env()
+
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-abc"
+    assert "SOME_TOKEN" not in env
+    assert "PINATA_JWT" not in env
 
 
 def test_agent_env_scrubs_secret_shaped_suffixes(monkeypatch):
@@ -686,79 +698,3 @@ async def test_no_manifest_mounts_nothing(monkeypatch):
 
     assert await proxy._open_notebook() is None
     assert os.getcwd() == cwd
-
-
-# ---------------------------------------------------------------------------
-# Agent sign-ins: stored beside the workspace, put back at launch
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def pod_home(tmp_path, monkeypatch):
-    """The pod's home directory and where the owner's sign-ins are stored."""
-    monkeypatch.setenv("STARGAZER_WORKSPACE_ROOT", str(tmp_path / "store"))
-    monkeypatch.setattr(proxy, "_sign_ins_synced", {})
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    return tmp_path / "home", tmp_path / "store" / "users" / OWNER / "agents"
-
-
-def test_restore_puts_back_stored_sign_ins_for_the_owner_only(pod_home):
-    """A sign-in stored by an earlier pod is back in the home dir, readable by the owner alone."""
-    home, stored = pod_home
-    (stored / ".claude").mkdir(parents=True)
-    (stored / ".claude" / ".credentials.json").write_text('{"token": "t"}')
-
-    proxy.restore_sign_ins()
-
-    restored = home / ".claude" / ".credentials.json"
-    assert restored.read_text() == '{"token": "t"}'
-    assert restored.stat().st_mode & 0o777 == 0o600
-
-
-async def test_a_sign_in_is_saved_once_and_nothing_else_from_home(pod_home):
-    """Each agent's sign-in file saves when it changes; the rest of home never does."""
-    home, stored = pod_home
-    await proxy.restore_sign_ins_async()
-    (home / ".claude").mkdir(parents=True)
-    (home / ".claude" / ".credentials.json").write_text('{"token": "t"}')
-    (home / ".claude.json").write_text('{"oauthAccount": {}}')
-    (home / ".claude" / "history.jsonl").write_text("prompt\n")
-    (home / ".local" / "share" / "opencode").mkdir(parents=True)
-    (home / ".local" / "share" / "opencode" / "auth.json").write_text('{"k": 1}')
-
-    assert await proxy.save_sign_ins() == [
-        ".claude/.credentials.json",
-        ".claude.json",
-        ".local/share/opencode/auth.json",
-    ]
-    assert await proxy.save_sign_ins() == []
-    assert (stored / ".claude" / ".credentials.json").read_text() == '{"token": "t"}'
-    assert (stored / ".local" / "share" / "opencode" / "auth.json").exists()
-    assert not (stored / ".claude" / "history.jsonl").exists()
-
-
-async def test_signing_out_deletes_the_stored_sign_in(pod_home):
-    """A sign-in file gone from home is gone from the store, so a sign-out lasts."""
-    home, stored = pod_home
-    (stored / ".claude").mkdir(parents=True)
-    (stored / ".claude" / ".credentials.json").write_text('{"token": "t"}')
-    await proxy.restore_sign_ins_async()
-    proxy._seed_from_disk()
-
-    (home / ".claude" / ".credentials.json").unlink()
-
-    assert await proxy.save_sign_ins() == [".claude/.credentials.json"]
-    assert not (stored / ".claude" / ".credentials.json").exists()
-
-
-def test_a_sign_in_is_saved_at_shutdown(pod_home, monkeypatch):
-    """A sign-in made just before the pod stops survives it."""
-    home, stored = pod_home
-    monkeypatch.setenv("SG_SAVE_INTERVAL_SECONDS", "0")
-    proxy.restore_sign_ins()
-
-    with TestClient(proxy.asgi_app):
-        (home / ".local" / "share" / "opencode").mkdir(parents=True)
-        (home / ".local" / "share" / "opencode" / "auth.json").write_text('{"k": 1}')
-
-    assert (stored / ".local" / "share" / "opencode" / "auth.json").exists()

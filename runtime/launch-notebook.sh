@@ -13,13 +13,10 @@
 # notebook's path is /workspace/<slug>/<file>. With none (a built-in notebook,
 # locally) nothing is mounted and the notebook is a plain file.
 #
-# Four things happen on startup:
+# Three things happen on startup:
 #
-#   1. Put the owner's agent sign-ins back in the home directory, via the
-#      proxy module's `restore_sign_ins()`. A new user, or a deploy without a
-#      store, restores none.
-#   2. In the background, wait for the notebook's file to exist, which for a
-#      volume is the proxy mounting it (step 4), then link Claude Code's
+#   1. In the background, wait for the notebook's file to exist, which for a
+#      volume is the proxy mounting it (step 3), then link Claude Code's
 #      sessions (`~/.claude/projects`) into a volume notebook's folder, pin the
 #      header's Python to the image's own minor version when it pins none, so
 #      pixi's sandbox doesn't take conda-forge's newest and fail, and copy an
@@ -28,9 +25,9 @@
 #      drives its environment, conda and PyPI packages both), watching the
 #      notebook's file in edit mode, in a volume notebook's folder (else in
 #      /workspace), so marimo's terminal and file explorer open there.
-#   3. In edit mode, start the `stargazer` MCP server on 127.0.0.1:8000, which
+#   2. In edit mode, start the `stargazer` MCP server on 127.0.0.1:8000, which
 #      the proxy hands to each agent session in marimo's agent panel.
-#   4. Start the reverse proxy on 0.0.0.0:8080 (the public port). Its startup
+#   3. Start the reverse proxy on 0.0.0.0:8080 (the public port). Its startup
 #      mounts the notebook's volume, and in edit mode it commits changes to it
 #      on an interval.
 #
@@ -57,11 +54,6 @@ WORKSPACE_DIR="/workspace"
 
 # The proxy reads these to find, mount and name the notebook's volume.
 export SG_NOTEBOOK_MODE="${MODE}" SG_NOTEBOOK_PATH="${NOTEBOOK_PATH}"
-
-# A failed restore must not stop the pod from serving: the user just signs in
-# to their agents again. Logged so it's diagnosable.
-python -c "import sg_proxy; sg_proxy.restore_sign_ins()" \
-  || echo "warning: could not restore agent sign-ins" >&2
 
 # marimo (backgrounded) and the proxy (exec'd) inherit this cwd, which the
 # proxy moves into the notebook's folder once it has mounted it.
