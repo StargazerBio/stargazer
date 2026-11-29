@@ -1,6 +1,6 @@
 ---
 title: relaunch-splits-session
-status: review
+status: done
 priority: high
 created: 2026-11-24
 pr: 56
@@ -46,5 +46,15 @@ Fix is in `StargazerBio/infra`, branch `fix/relaunch-splits-session`.
 
 A real spec change on Open still replaces a pod that has a tab open, with
 the same split. That's left for a follow-up, if it bites.
+
+## Outcome
+
+Shipped in infra PR 56 (merge `32f41c5`, 2026-11-26). Per-notebook apps are
+versioned by the md5 of their spec and served with `copy_style="none"`, so a
+dashboard redeploy no longer makes a new revision on Open. Verified on the
+tenant (revision count stayed at one across a redeploy, the open tab kept
+editing); the changed-setting case rests on the unit test. Left: a real spec
+change on Open still splits a tab across two pods, not ticketed until it
+bites. The merged PR had no comments.
 
 Related: [[board]]
