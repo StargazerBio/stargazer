@@ -1,6 +1,6 @@
 ---
 title: notebook-claude-sessions
-status: review
+status: done
 priority: normal
 created: 2026-11-29
 pr: 182
@@ -97,5 +97,15 @@ Workspace notebooks need a volume, so this runs on Union only.
   the page's websocket to `/terminal/ws` does the same job.
 
 Left for later: OpenCode's sessions aren't kept.
+
+## Outcome
+
+Shipped in PR 182: once a workspace notebook's volume is mounted, the launch
+script makes `~/.claude/projects` a link to `.claude-sessions` in the
+notebook's folder, so Claude Code's sessions are committed with the notebook
+and resumed in its next pod. Verified on Union as the test account: a
+transcript written in one pod was in the next pod's volume, the panel's Claude
+tab reconnected to the session, and Claude answered `heron` from the first
+pod's turn. No review comments. Left: OpenCode's sessions aren't kept.
 
 Related: [[board]], [[marimo-terminal]]
