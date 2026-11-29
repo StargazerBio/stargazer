@@ -1,6 +1,6 @@
 ---
 title: claude-token-secret
-status: review
+status: done
 priority: normal
 created: 2026-11-29
 pr: 183
@@ -90,4 +90,16 @@ dashboard's settings.
 - The pod has no `pgrep`; scan `/proc/*/cmdline`.
 - Never type a real token; the owner pastes theirs.
 
-Related: [[board]], [[marimo-terminal]], [[notebook-claude-sessions]]
+## Outcome
+
+Shipped in stargazer PR 183 and infra PR 62 (the settings panel's redesign,
+infra PR 63, carries the field). Pods no longer sync sign-in files; Claude Code
+signs in from `CLAUDE_CODE_OAUTH_TOKEN`, which a notebook gets from the
+owner's project secret, saved once from the dashboard's settings. Verified on
+Union with placeholder values (above). The first real use failed with a 401:
+the sign-in page's one-time code had been saved as the token, so a format
+check follows in ticket `claude-token-format`. No review comments. Left: the
+folder trust prompt shows once per pod in the terminal; OpenCode signs in per
+pod.
+
+Related: [[board]], [[marimo-terminal]], [[notebook-claude-sessions]], [[claude-token-format]]
