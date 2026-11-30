@@ -84,14 +84,13 @@ start_marimo() {
     waited=$((waited + 1))
   done
 
-  # The agents' sessions live in the notebook's volume, so the save passes
-  # commit them with the notebook and the next pod resumes them. The pod holds
-  # one notebook, so every session here is this notebook's.
+  # Keep the image's default configuration before linking the agent homes.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
-    mkdir -p "${WORKDIR}/.claude-sessions" "${HOME}/.claude" \
-      "${WORKDIR}/.pi-sessions" "${HOME}/.pi/agent"
-    ln -sfn "${WORKDIR}/.claude-sessions" "${HOME}/.claude/projects"
-    ln -sfn "${WORKDIR}/.pi-sessions" "${HOME}/.pi/agent/sessions"
+    mkdir -p "${HOME}/.claude"
+    cp -an "${HOME}/.claude" "${HOME}/.pi" "${WORKDIR}/"
+    rm -rf "${HOME}/.claude" "${HOME}/.pi"
+    ln -sfn "${WORKDIR}/.claude" "${HOME}/.claude"
+    ln -sfn "${WORKDIR}/.pi" "${HOME}/.pi"
   fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's
