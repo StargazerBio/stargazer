@@ -1,14 +1,17 @@
 ---
 title: Build release images natively and reuse dependency layers
-status: doing
+status: review
 priority: normal
 created: 2026-11-30
+pr: 190
 ---
 
 Build each release architecture on its native GitHub runner in parallel, then
 assemble the existing multi-platform release tags. Separate dependency inputs
 from SDK source and release metadata so source edits and version bumps reuse
 the runtime environment, MCP dependencies and warmed notebook package caches.
+
+PR: https://github.com/StargazerBio/stargazer/pull/190
 
 ## Verification recipe: release build caching
 
@@ -39,5 +42,26 @@ in CI; do not claim local Docker verifies that orchestration.
 The local host is ARM64. Domain tool warming is AMD64-only and must remain so.
 Pi and Claude configuration, marimo behavior and notebook volume links stay
 unchanged. Do not publish test images to the release package.
+
+## Evidence
+
+- A1: tests failed before extraction existed; all 316 unit tests passed after
+  implementation. Actionlint and all repository commit hooks passed.
+- A2: built ARM64 natively and AMD64 under local emulation. ARM smoke passed
+  Pi/Claude versions, MCP/SDK and proxy imports. A basic notebook installed
+  offline and imported SDK version 2026.11.30. AMD64's locked GATK environment
+  installed offline and samtools executed successfully.
+- A3: a temporary source edit and version bump to 2026.11.30.99 rebuilt ARM64
+  in 3.5 seconds. Runtime installation, MCP dependencies and notebook warming
+  were all CACHED. The variant image imported the changed source and version;
+  temporary source changes were restored.
+- A4: independent review approved the matrix, digest merging and pin job
+  dependencies. Native GitHub execution and registry manifest publication
+  await a release run after merge; local timing does not measure CI duration.
+
+The first warm attempt excluded the SDK and inadvertently omitted some notebook
+packages. Full offline installation caught it; normal warm-script installation
+was restored. Only the MCP dependency layer skips the SDK. All probe containers
+removed themselves; no test image was published or tenant app launched.
 
 Related: [[board]], [[release-2026-11-30]], [[pi-notebooks]]
