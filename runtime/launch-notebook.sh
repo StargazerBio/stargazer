@@ -88,7 +88,7 @@ start_marimo() {
   # Seed image-provided configuration without replacing the user's settings.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
     for agent in claude pi; do
-      local state="${WORKDIR}/.agent-state/${agent}"
+      local state="${WORKDIR}/.${agent}"
       mkdir -p "${state}"
       if [[ -d "${HOME}/.${agent}" && ! -L "${HOME}/.${agent}" ]]; then
         cp -an "${HOME}/.${agent}/." "${state}/"
