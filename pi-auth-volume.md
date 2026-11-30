@@ -1,6 +1,6 @@
 ---
 title: Keep Claude and Pi state in notebook volumes
-status: review
+status: done
 priority: normal
 created: 2026-11-30
 pr: 187
@@ -116,4 +116,12 @@ compilation. The probe container removed itself. Real provider sign-in and
 Union volume restart remain unverified; the probe used an existing image’s
 installed Pi with the current launcher mounted read-only.
 
-Related: [[board]], [[pi-notebooks]], [[notebook-claude-sessions]]
+## Outcome
+
+Merged in PR 187 with no comments or review follow-ups. The complete Claude
+and Pi directories persist in the notebook volume. Synthetic credential
+storage and relaunch checks passed; real provider sign-in and a Union restart
+remain unverified. The merged worktree and local branch were removed.
+The documentation and dashboard cleanup continues in [[agent-settings]].
+
+Related: [[board]], [[pi-notebooks]], [[notebook-claude-sessions]], [[agent-settings]]
