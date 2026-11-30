@@ -84,18 +84,13 @@ start_marimo() {
     waited=$((waited + 1))
   done
 
-  # A pod holds one notebook, so both agents' state belongs to its volume.
-  # Seed image-provided configuration without replacing the user's settings.
+  # Keep the image's default configuration before linking the agent homes.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
-    for agent in claude pi; do
-      local state="${WORKDIR}/.${agent}"
-      mkdir -p "${state}"
-      if [[ -d "${HOME}/.${agent}" && ! -L "${HOME}/.${agent}" ]]; then
-        cp -an "${HOME}/.${agent}/." "${state}/"
-        rm -rf "${HOME}/.${agent}"
-      fi
-      ln -sfn "${state}" "${HOME}/.${agent}"
-    done
+    mkdir -p "${HOME}/.claude"
+    cp -an "${HOME}/.claude" "${HOME}/.pi" "${WORKDIR}/"
+    rm -rf "${HOME}/.claude" "${HOME}/.pi"
+    ln -sfn "${WORKDIR}/.claude" "${HOME}/.claude"
+    ln -sfn "${WORKDIR}/.pi" "${HOME}/.pi"
   fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's
