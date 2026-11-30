@@ -1,6 +1,6 @@
 ---
 title: Pi in notebook terminals
-status: review
+status: done
 priority: normal
 created: 2026-11-29
 pr: 186
@@ -159,5 +159,15 @@ provider authentication remain unverified because the browser needs the test
 account’s GitHub sign-in. Test dashboards are stopped, the remote build was
 aborted, and no live test runs remain. The terminal probe container removed
 itself.
+
+## Outcome
+
+Merged in Stargazer PR 186 and infra PR 67 with no review comments or merge
+follow-ups. Pi is terminal-only, saves sessions in the notebook volume, uses
+the existing Stargazer MCP server and accepts the dashboard’s OpenAI key or
+notebook-declared provider environment secrets. The marimo integration remains
+unchanged. Both merged worktrees and local branches were removed; the main
+checkouts are current. Saved subscription login is the separate user-requested
+follow-up [[pi-auth-volume]], PR 187.
 
 Related: [[board]], [[notebook-claude-sessions]], [[claude-token-secret]], [[agent-mcp]]
