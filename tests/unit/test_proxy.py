@@ -295,6 +295,36 @@ def test_agent_bridge_relays_lines_to_the_agent_process(owner_client, monkeypatc
     assert second["got"] == '{"jsonrpc":"2.0","id":2}'
 
 
+@pytest.mark.parametrize("agent", ["claude", "pi"])
+def test_panel_model_selection_reaches_the_agent(owner_client, monkeypatch, agent):
+    """Marimo's model picker works with each adapter's ACP method."""
+    monkeypatch.setitem(
+        proxy.AGENT_COMMANDS, agent, [sys.executable, "-c", _FAKE_AGENT]
+    )
+    request = {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "session/set_model",
+        "params": {"sessionId": "session-1", "modelId": "provider/model-2"},
+    }
+    with owner_client.websocket_connect(f"/__sg__/agent/{agent}") as ws:
+        ws.send_text(json.dumps(request))
+        received = json.loads(json.loads(ws.receive_text())["got"])
+    if agent == "pi":
+        assert received == {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "session/set_config_option",
+            "params": {
+                "sessionId": "session-1",
+                "configId": "model",
+                "value": "provider/model-2",
+            },
+        }
+    else:
+        assert received == request
+
+
 def test_agent_bridge_adds_the_stargazer_server_to_each_session(
     owner_client, monkeypatch
 ):

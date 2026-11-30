@@ -187,7 +187,7 @@ USER root
 # fail the build if a marimo upgrade changes either registry.
 RUN python - <<'PYCODE'
 from pathlib import Path
-panels = list(Path("/opt").rglob("agent-panel-*.js"))
+panels = [p for root in ("/opt/venv", "/opt/uv-cache") for p in Path(root).rglob("agent-panel-*.js")]
 assert panels, "marimo agent panel missing"
 for panel in panels:
     source = panel.read_text()

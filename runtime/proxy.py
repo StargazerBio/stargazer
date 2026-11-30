@@ -732,9 +732,10 @@ def _with_stargazer_mcp(message: bytes) -> bytes:
 class _AgentUpstream:
     """An agent process's stdio as a channel's upstream: one line per frame."""
 
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
+    def __init__(self, process: asyncio.subprocess.Process, name: str) -> None:
         """Wrap a started agent process."""
         self.process = process
+        self.name = name
 
     async def send(self, data: str | bytes) -> None:
         """Write a frame from the panel to the agent's stdin as one line.
@@ -744,6 +745,18 @@ class _AgentUpstream:
         """
         if isinstance(data, str):
             data = data.encode()
+        # marimo's model picker uses the ACP method removed by Pi's adapter SDK.
+        if self.name == "pi" and b'"session/set_model"' in data:
+            request = json.loads(data)
+            if request.get("method") == "session/set_model":
+                params = request["params"]
+                request["method"] = "session/set_config_option"
+                request["params"] = {
+                    "sessionId": params["sessionId"],
+                    "configId": "model",
+                    "value": params["modelId"],
+                }
+                data = json.dumps(request).encode()
         self.process.stdin.write(_with_stargazer_mcp(data.rstrip(b"\r\n")) + b"\n")
         await self.process.stdin.drain()
 
@@ -944,7 +957,8 @@ async def agent_bridge(websocket: WebSocket, name: str) -> None:
                 stdout=asyncio.subprocess.PIPE,
                 env=_agent_env(),
                 limit=_AGENT_LINE_LIMIT,
-            )
+            ),
+            name,
         )
 
     await _relay(websocket, start)
