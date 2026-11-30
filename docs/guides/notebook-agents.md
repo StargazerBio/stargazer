@@ -14,7 +14,7 @@ Locally, run `claude` in the terminal: it signs in for as long as the container 
 
 ## Starting a Session
 
-Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or OpenCode session. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
+Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or OpenCode session. In an OpenCode session, use the model picker to select a model from your connected provider. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
 
 When you reopen the same workspace notebook, the panel can resume its previous session. In the terminal, use `opencode --continue` for the latest session, or `opencode session list` and `opencode --session <id>` to choose one. Workspace saves include the conversation. Built-in tutorials and local containers keep their history for the life of the pod or container.
 

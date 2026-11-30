@@ -698,3 +698,39 @@ async def test_no_manifest_mounts_nothing(monkeypatch):
 
     assert await proxy._open_notebook() is None
     assert os.getcwd() == cwd
+
+
+def test_open_code_session_populates_marimos_model_and_mode_pickers(
+    owner_client, monkeypatch
+):
+    """OpenCode advertises config options while the shipped panel reads models and modes."""
+    monkeypatch.setitem(proxy.AGENT_COMMANDS, "opencode", ["cat"])
+    response = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+            "configOptions": [
+                {
+                    "id": "model",
+                    "currentValue": "openai/demo",
+                    "options": [{"value": "openai/demo", "name": "OpenAI/Demo"}],
+                },
+                {
+                    "id": "mode",
+                    "currentValue": "plan",
+                    "options": [{"value": "plan", "name": "Plan"}],
+                },
+            ]
+        },
+    }
+    with owner_client.websocket_connect("/__sg__/agent/opencode") as ws:
+        ws.send_json(response)
+        result = ws.receive_json()["result"]
+    assert result["models"] == {
+        "currentModelId": "openai/demo",
+        "availableModels": [{"modelId": "openai/demo", "name": "OpenAI/Demo"}],
+    }
+    assert result["modes"] == {
+        "currentModeId": "plan",
+        "availableModes": [{"id": "plan", "name": "Plan"}],
+    }

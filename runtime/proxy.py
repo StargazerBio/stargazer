@@ -776,12 +776,53 @@ def _with_stargazer_mcp(message: bytes) -> bytes:
     return json.dumps(request).encode()
 
 
+def _panel_session_options(line: bytes) -> bytes:
+    """Expose OpenCode's ACP selectors in the session fields marimo 0.25 reads.
+
+    Both agents already accept marimo's session/set_model and session/set_mode.
+    OpenCode uses the newer configOptions shape on session/new and session/load.
+    """
+    if b'"configOptions"' not in line:
+        return line
+    message = json.loads(line)
+    result = message.get("result")
+    if not isinstance(result, dict) or "configOptions" not in result:
+        return line
+    for option in result["configOptions"]:
+        if option["id"] == "model":
+            result["models"] = {
+                "currentModelId": option["currentValue"],
+                "availableModels": [
+                    {"modelId": item["value"], "name": item["name"]}
+                    for item in option["options"]
+                ],
+            }
+        elif option["id"] == "mode":
+            result["modes"] = {
+                "currentModeId": option["currentValue"],
+                "availableModes": [
+                    {
+                        "id": item["value"],
+                        "name": item["name"],
+                        **(
+                            {"description": item["description"]}
+                            if item.get("description")
+                            else {}
+                        ),
+                    }
+                    for item in option["options"]
+                ],
+            }
+    return json.dumps(message).encode()
+
+
 class _AgentUpstream:
     """An agent process's stdio as a channel's upstream: one line per frame."""
 
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
+    def __init__(self, process: asyncio.subprocess.Process, name: str) -> None:
         """Wrap a started agent process."""
         self.process = process
+        self.name = name
 
     async def send(self, data: str | bytes) -> None:
         """Write a frame from the panel to the agent's stdin as one line.
@@ -798,6 +839,8 @@ class _AgentUpstream:
         """Each non-empty line the agent prints, until it exits."""
         async for line in self.process.stdout:
             if line := line.rstrip(b"\r\n"):
+                if self.name == "opencode":
+                    line = _panel_session_options(line)
                 yield line.decode()
 
     def __aiter__(self):
@@ -991,7 +1034,8 @@ async def agent_bridge(websocket: WebSocket, name: str) -> None:
                 stdout=asyncio.subprocess.PIPE,
                 env=_agent_env(),
                 limit=_AGENT_LINE_LIMIT,
-            )
+            ),
+            name,
         )
 
     await _relay(websocket, start)
