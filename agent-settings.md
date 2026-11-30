@@ -1,6 +1,6 @@
 ---
 title: Keep Claude first class and Pi configuration per notebook
-status: review
+status: done
 priority: normal
 created: 2026-11-30
 pr: 188
@@ -32,5 +32,12 @@ Independent review found no actionable defects. Union browser verification is
 not exercised: the test account's GitHub sign-in is unavailable in this browser.
 Stargazer's docs compilation, wiki lint and formatting checks passed. Runtime
 files have no diff.
+
+## Outcome
+
+Merged in Stargazer PR 188 and infra PR 70 with no review follow-ups. Dashboard
+provider configuration is Claude-only; manual notebook secrets remain supported.
+The guide documents Pi's notebook-local configuration and login. Both merged
+worktrees and local branches were removed and the main checkouts updated.
 
 Related: [[board]], [[pi-notebooks]], [[pi-auth-volume]], [[claude-token-secret]]
