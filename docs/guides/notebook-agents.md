@@ -25,7 +25,7 @@ Locally, run `claude` in the terminal: it signs in for as long as the container 
 
 ## Starting a Session
 
-Conversations in workspace notebooks are saved with the notebook and can be resumed after reopening it.
+Agent conversations, settings and saved sign-ins are kept with each workspace notebook and are available when it is reopened.
 
 Open the terminal with ++ctrl+grave++ and run `pi` or `claude`. Resume a Pi conversation with `pi --continue` for the latest session or `pi --resume` to choose one. The terminal is available in edit mode.
 
