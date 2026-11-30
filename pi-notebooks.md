@@ -17,7 +17,7 @@ and 183. The companion infra OpenCode PR 66 is closed too.
   the pod’s Stargazer server with the existing hour-long request allowance.
 - Link Pi’s session directory and ACP index into the notebook volume once
   mounted, beside Claude’s sessions. No custom checkpoint or restore code.
-- Add an OpenRouter API key to dashboard settings, as a project secret
+- Add an OpenAI API key to dashboard settings, as a project secret
   passed to notebook pods only when present, like Claude’s token. Other
   provider logins remain pod-local. Credentials stay outside the volume.
 - Update runtime and infra docs and verify through the actual agent panel.
@@ -36,7 +36,7 @@ Provider credentials arrive from project secrets, outside the notebook volume.
 
 ### How to get to it (user POV)
 
-Save an OpenRouter key in dashboard settings. Edit a notebook, open Agents,
+Save an OpenAI key in dashboard settings. Edit a notebook, open Agents,
 and select Pi. Close and reopen the notebook to resume the conversation.
 
 ### Driving it
@@ -202,5 +202,28 @@ async def main():
   print('PASS: turn and model persistence' if mode=='load' else 'PASS: turn and model switch',flush=True)
 asyncio.run(main())
 ```
+
+## OpenAI and custom provider environment follow-up
+
+The user selected OpenAI as the sole dashboard provider, confirmed against
+https://docs.pi.dev/latest/providers. Settings now stores OPENAI_API_KEY.
+Pi inherits the notebook’s provider environment variables generically, with
+Pinata and Flyte/Union service credentials filtered. Claude retains its
+existing secret-suffix filtering. No other provider controls are added.
+
+The launcher preserves notebook-declared secrets alongside the service and
+OpenAI secrets. Flyte’s secrets_from_request normalizes its supported string,
+single-Secret and list forms; tests reproduced their previous failure first.
+The guide shows declaring a project secret as a provider environment variable.
+
+Runtime credential/helper subprocess tests failed first and then passed (37
+proxy tests); runtime commit hooks passed including the full unit suite and
+docs compilation. Infra’s full suite passed 480 tests. A container using Pi
+1.7.0 and the updated proxy mounted read-only discovered OpenAI and Anthropic
+from synthetic environment credentials while the Union service key was
+filtered. No paid provider request was made, no new full image was built for
+this follow-up, and the temporary probe container removed itself. The earlier
+debug image and browser evidence cover the unchanged session/ACP integration.
+Independent review approved the environment changes and normalization fix.
 
 Related: [[board]], [[notebook-claude-sessions]], [[claude-token-secret]], [[agent-mcp]]
