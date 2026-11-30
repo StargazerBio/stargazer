@@ -2,7 +2,16 @@
 
 What runs in a notebook pod: one image holding the SDK, marimo and the agents (Claude Code, OpenCode and Pi), with a small proxy in front of marimo. The same image runs everywhere a notebook does. Locally `docker run` starts it on the notebooks it ships with; on a cluster a pod manager launches it once per notebook, signed in, with the notebook's own volume mounted. Stargazer's own pod manager is the hosted dashboard, kept in the infra repository; anything that keeps to [the pod contract](#the-pod-contract) can launch it.
 
-For what the notebooks themselves are, see [Notebooks](notebook.md). The launch, signal and save protocols are documented where they're implemented: the volume, saving and the `/__sg__/*` endpoints in `runtime/proxy.py`, the signal chain in `runtime/launch-notebook.sh`, the working directory and `AGENTS.md` seeding in `runtime/Dockerfile`.
+For what the notebooks themselves are, see [Notebooks](notebook.md). The launch, signal and save protocols are documented where they're implemented: the volume, saving and the `/__sg__/*` endpoints in `runtime/proxy.py`, the signal chain in `runtime/launch-notebook.sh`, the working directory and default `AGENTS.md` in `runtime/Dockerfile`, and instruction seeding in `runtime/launch-notebook.sh`.
+
+## Agent Instructions
+
+The image keeps abbreviated Stargazer instructions at `/workspace/AGENTS.md`.
+After the notebook volume mounts, startup seeds `AGENTS.md` in the notebook’s
+working directory and a `CLAUDE.md` that imports it. Broker mounts resolve
+outside `/workspace`, so agents cannot rely on finding the image’s file by
+walking parent directories. Existing instruction files and symlinks are left
+untouched. Seeded files live with the notebook and are saved with its edits.
 
 ## The Image
 

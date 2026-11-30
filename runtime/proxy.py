@@ -371,6 +371,24 @@ def _manifest_target(uri: str):
     return fs._construct_store(bucket), key
 
 
+def seed_agent_context(
+    folder: str | Path, *, source: Path = Path("/workspace/AGENTS.md")
+) -> None:
+    """Put default instructions in the agents' actual working directory.
+
+    Broker mounts are symlinks outside /workspace, so walking cwd's parents
+    misses the image's AGENTS.md. Seed after mounting, preserving every
+    existing file or link. Claude's explicit import uses the same instructions.
+    """
+    defaults = {"AGENTS.md": source.read_text(), "CLAUDE.md": "@AGENTS.md\n"}
+    for name, content in defaults.items():
+        with (
+            suppress(FileExistsError),
+            (Path(folder) / name).open("x", encoding="utf-8") as file,
+        ):
+            file.write(content)
+
+
 def _volume_stamp(folder: Path) -> dict[str, tuple[int, int]]:
     """Every file under `folder` that counts as a change: its path relative to
     `folder` -> size and modification time.

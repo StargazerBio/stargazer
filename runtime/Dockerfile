@@ -100,10 +100,10 @@ RUN PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked \
     && ln -s /stargazer/.pixi/envs/mcp /opt/mcp \
     && chown -R flyte:flyte /stargazer
 
-# /workspace holds the agent's context, AGENTS.md, a parent of the folder a
-# hosted notebook's volume is mounted at (/workspace/<slug>) and of the agents'
-# working directory there. It's owned by the runtime user, so the volume
-# client can make that mount's link.
+# /workspace holds the default AGENTS.md. After a notebook volume mounts,
+# the launcher seeds instructions inside it: the broker's mount symlink
+# resolves outside /workspace, so agents cannot discover this parent file.
+# The runtime user owns /workspace so the volume client can make that link.
 # ~/.stargazer exists so a volume mounted there takes its ownership.
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
