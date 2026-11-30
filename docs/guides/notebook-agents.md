@@ -1,18 +1,31 @@
 # Agents in the Notebook
 
-The notebook editor carries two coding agents, **Claude Code** and **OpenCode**, hosted and in the local image alike.
+Use **Claude Code** and **Pi** in the notebook terminal, hosted and in the local image alike.
 
 ## Signing In
 
 **Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
 
-**OpenCode.** Press ++ctrl+grave++ in the notebook to open its terminal and run `opencode auth login`, each time a notebook starts.
+**Pi.** Paste an OpenAI API key into your dashboard’s Pi settings. Every notebook you open after that uses it. Other providers use [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
+
+```python
+import flyte
+from stargazer.notebooks import notebook_env
+
+main_env = notebook_env.clone_with(
+    secrets=[flyte.Secret(key="my-provider-key", as_env_var="ANTHROPIC_API_KEY")],
+)
+```
+
+Pi inherits those variables from the terminal environment. Provider login through `pi` and `/login` in the terminal lasts until the pod stops.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
 ## Starting a Session
 
-Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or OpenCode session. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
+Conversations in workspace notebooks are saved with the notebook and can be resumed after reopening it.
+
+Open the terminal with ++ctrl+grave++ and run `pi` or `claude`. Resume a Pi conversation with `pi --continue` for the latest session or `pi --resume` to choose one. The terminal is available in edit mode.
 
 ## What the Agent Can Do
 

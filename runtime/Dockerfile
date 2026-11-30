@@ -8,10 +8,10 @@
 # The agents for marimo's agent panel, pinned: Claude Code's Agent Client
 # Protocol adapter, with the Claude Code binary its agent SDK ships, and
 # OpenCode, a native binary that speaks the protocol itself. Node is copied
-# into the image below.
+# into the image below. Pi is installed for the notebook terminal.
 FROM node:22.23.4-bookworm-slim AS agent
 RUN npm install -g --omit=dev @agentclientprotocol/claude-agent-acp@0.99.1 \
-        opencode-ai@1.19.5 \
+        opencode-ai@1.19.5 @earendil-works/pi-coding-agent@1.7.0 \
     && npm cache clean --force
 
 FROM ghcr.io/prefix-dev/pixi:0.83.0 AS pixi
@@ -40,6 +40,8 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
 COPY --from=agent /usr/local/bin/node /usr/local/bin/
 COPY --from=agent /usr/local/lib/node_modules/@agentclientprotocol \
     /usr/local/lib/node_modules/@agentclientprotocol
+COPY --from=agent /usr/local/lib/node_modules/@earendil-works \
+    /usr/local/lib/node_modules/@earendil-works
 COPY --from=agent /usr/local/lib/node_modules/opencode-ai/bin/opencode.exe \
     /usr/local/bin/opencode
 RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
@@ -47,7 +49,9 @@ RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
     && ln -s "$(ls -d "$ACP"/node_modules/@anthropic-ai/claude-agent-sdk-linux-* \
         | grep -v musl)/claude" /usr/local/bin/claude \
     && claude --version && claude-agent-acp --help >/dev/null \
-    && opencode --version
+    && opencode --version \
+    && ln -s /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /usr/local/bin/pi \
+    && pi --version
 
 # The runtime's venv: the proxy's packages from the project's `runtime` group,
 # `flyte` among them (hosted pods start under it, and the proxy stores
@@ -107,6 +111,7 @@ COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/ope
 # Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN, but without this it still
 # runs its first-time setup (theme picker) in every new pod's terminal.
 COPY --chown=flyte:flyte runtime/claude.json /home/flyte/.claude.json
+COPY --chown=flyte:flyte runtime/pi-mcp.json /home/flyte/.pi/agent/mcp.json
 RUN mkdir -p /home/flyte/.stargazer \
     && chown -R flyte:flyte /workspace /home/flyte/.stargazer /home/flyte/.config
 
