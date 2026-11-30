@@ -110,6 +110,7 @@ import websockets
 from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from obstore.exceptions import PreconditionError
+from sg_opencode_state import OpenCodeState
 from starlette.background import BackgroundTask
 from starlette.websockets import WebSocketDisconnect
 
@@ -124,7 +125,7 @@ _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 # in the notebook's env on purpose, but kept from the agent, where its `env`
 # would put it in the agent's context. marimo's terminal inherits marimo's env
 # whole, so this is tidiness, not a boundary.
-_AGENT_SECRET_KEYS = {"PINATA_JWT"}
+_AGENT_SECRET_KEYS = {"PINATA_JWT", "SG_OPENCODE_PROVIDER"}
 _AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
 # The agent's own sign-in, the one secret-shaped var it needs.
 _AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN"}
@@ -407,6 +408,7 @@ class _NotebookVolume:
         self.edit = edit
         self.file = ""
         self.etag = ""
+        self.opencode: OpenCodeState | None = None
         self.volume = None
         self.stamp: dict[str, tuple[int, int]] = {}
         # The version committed but not yet named by the manifest, with the
@@ -454,6 +456,13 @@ class _NotebookVolume:
             if final:
                 await self.volume.abandon()
             return
+        if self.opencode is not None:
+            try:
+                await asyncio.to_thread(self.opencode.save)
+            except Exception as exc:
+                print(
+                    f"[sg] OpenCode checkpoint failed ({type(exc).__name__}); saving notebook files"
+                )
         stamp = _volume_stamp(self.folder)
         changed = stamp != self.stamp
         if final and not changed and self.pending is None:
@@ -543,11 +552,46 @@ async def _save_pass(*, final: bool = False) -> None:
         print(f"[sg] saving the notebook failed: {exc}")
 
 
-async def _save_loop(interval: float) -> None:
+async def _restore_opencode(notebook: _NotebookVolume | None) -> None:
+    """Prepare the agents before the launcher opens the terminal and editor."""
+    ready = os.environ.get("SG_OPENCODE_READY")
+    if not ready:
+        return
+    try:
+        data = Path(os.environ["OPENCODE_DB"]).parent
+        provider = json.loads(os.environ.pop("SG_OPENCODE_PROVIDER", "{}"))
+        if notebook is not None and (
+            key := os.environ.pop("SG_OPENCODE_STATE_KEY", "")
+        ):
+            state = OpenCodeState(
+                notebook.folder,
+                data,
+                os.environ["SG_NOTEBOOK_MANIFEST"],
+                key,
+                provider,
+            )
+            await asyncio.to_thread(state.restore)
+            notebook.opencode = state
+        elif provider:
+            data.mkdir(parents=True, exist_ok=True)
+            auth = data / "auth.json"
+            auth.touch(mode=0o600)
+            auth.write_text(json.dumps(provider))
+    except Exception as exc:
+        # Keep the original encrypted files intact if recovery failed.
+        print(
+            f"[sg] OpenCode recovery failed ({type(exc).__name__}); opening notebook without persistence"
+        )
+    Path(ready).touch()
+
+
+async def _save_loop(interval: float, stop: asyncio.Event) -> None:
     """Save every `interval` seconds for the life of the pod."""
-    while True:
-        await asyncio.sleep(interval)
-        await _save_pass()
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), interval)
+        except TimeoutError:
+            await _save_pass()
 
 
 @asynccontextmanager
@@ -566,13 +610,16 @@ async def lifespan(_: FastAPI):
     """
     global _notebook
     _notebook = await _open_notebook()
+    await _restore_opencode(_notebook)
     interval = _save_interval()
-    loop_task = asyncio.create_task(_save_loop(interval)) if interval > 0 else None
+    stop = asyncio.Event()
+    loop_task = (
+        asyncio.create_task(_save_loop(interval, stop)) if interval > 0 else None
+    )
     yield
     if loop_task is not None:
-        loop_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await loop_task
+        stop.set()
+        await loop_task
     await _save_pass(final=True)
     global _upstream
     if _upstream is not None:

@@ -68,6 +68,7 @@ RUN python -m venv /opt/venv \
 
 # The proxy is a top-level module, not under `app/`: a hosted pod's code bundle
 # unpacks an `app/` package into the working directory, which would shadow it.
+COPY runtime/sg_opencode_state.py /usr/local/lib/
 COPY runtime/proxy.py /usr/local/lib/sg_proxy.py
 COPY runtime/sockets.html /usr/local/lib/
 COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/

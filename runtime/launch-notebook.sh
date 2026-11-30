@@ -70,12 +70,18 @@ WORKDIR="${WORKSPACE_DIR}"
 WATCH=()
 [[ "${MODE}" == "edit" ]] && WATCH=(--watch)
 
+if [[ ${MODE} == edit && ( -n "${SG_OPENCODE_PROVIDER:-}" || -n "${SG_OPENCODE_STATE_KEY:-}" ) ]]; then
+  export SG_OPENCODE_READY="$(mktemp -d)/ready"
+  export OPENCODE_DB="${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/opencode.db"
+fi
+
 start_marimo() {
+  unset SG_OPENCODE_PROVIDER SG_OPENCODE_STATE_KEY
   # A volume notebook's file isn't there until the proxy has mounted the
   # volume, which it does in its startup, after this script has exec'd it. A
   # mount that fails stops the proxy, so marimo is never started without one.
   local waited=0
-  until [[ -z "${SG_NOTEBOOK_MANIFEST:-}" || -e "${NOTEBOOK_PATH}" ]]; do
+  until [[ ( -z "${SG_NOTEBOOK_MANIFEST:-}" || -e "${NOTEBOOK_PATH}" ) && ( -z "${SG_OPENCODE_READY:-}" || -e "${SG_OPENCODE_READY}" ) ]]; do
     if (( waited >= 240 )); then
       echo "error: ${NOTEBOOK_PATH} did not appear within 2 minutes; the notebook's volume is not mounted, so marimo is not started" >&2
       return 1
@@ -120,7 +126,7 @@ start_marimo() {
 # runs here, with the pod's whole env, where it can start runs in the owner's
 # project. The panel is edit mode's only.
 if [[ "${MODE}" == "edit" ]]; then
-  /opt/mcp/bin/stargazer --http &
+  env -u SG_OPENCODE_PROVIDER -u SG_OPENCODE_STATE_KEY /opt/mcp/bin/stargazer --http &
 fi
 
 # `--timeout-graceful-shutdown` is required for the shutdown flush to run, not

@@ -172,9 +172,10 @@ def load_proxy():
 
     Loaded as `sg_proxy`, the name it has in the image.
     """
-    spec = importlib.util.spec_from_file_location(
-        "sg_proxy", TESTS_DIR.parent / "runtime" / "proxy.py"
-    )
+    runtime = TESTS_DIR.parent / "runtime"
+    if str(runtime) not in sys.path:
+        sys.path.insert(0, str(runtime))
+    spec = importlib.util.spec_from_file_location("sg_proxy", runtime / "proxy.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules["sg_proxy"] = module
     spec.loader.exec_module(module)
