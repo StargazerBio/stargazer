@@ -89,10 +89,9 @@ start_marimo() {
   # one notebook, so every session here is this notebook's.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
     mkdir -p "${WORKDIR}/.claude-sessions" "${HOME}/.claude" \
-      "${WORKDIR}/.pi-sessions" "${WORKDIR}/.pi-acp" "${HOME}/.pi/agent"
+      "${WORKDIR}/.pi-sessions" "${HOME}/.pi/agent"
     ln -sfn "${WORKDIR}/.claude-sessions" "${HOME}/.claude/projects"
     ln -sfn "${WORKDIR}/.pi-sessions" "${HOME}/.pi/agent/sessions"
-    ln -sfn "${WORKDIR}/.pi-acp" "${HOME}/.pi/pi-acp"
   fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's

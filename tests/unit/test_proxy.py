@@ -233,43 +233,6 @@ def test_agent_env_keeps_the_claude_sign_in_token(monkeypatch):
     assert "PINATA_JWT" not in env
 
 
-def test_agent_env_keeps_pi_credentials_and_scrubs_service_credentials(monkeypatch):
-    """Pi inherits user-configured provider variables, but not Stargazer service keys."""
-    providers = {
-        "OPENAI_API_KEY": "openai-key",
-        "ANTHROPIC_API_KEY": "anthropic-key",
-        "COPILOT_GITHUB_TOKEN": "copilot-token",
-        "CUSTOM_PROVIDER_SECRET": "custom-secret",
-    }
-    services = {
-        "PINATA_JWT": "pinata-secret",
-        "UNION_API_KEY": "project-secret",
-        "FLYTE_API_KEY": "flyte-secret",
-        "_UNION_EAGER_API_KEY": "in-cluster-secret",
-    }
-    for key, value in {**providers, **services}.items():
-        monkeypatch.setenv(key, value)
-    env = proxy._agent_env("pi")
-    assert {key: env.get(key) for key in providers} == providers
-    assert not set(services).intersection(env)
-
-
-def test_pi_process_inherits_other_provider_environment(owner_client, monkeypatch):
-    """A notebook's provider secrets reach the actual Pi subprocess."""
-    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-key")
-    monkeypatch.setenv("_UNION_EAGER_API_KEY", "project-key")
-    command = "import json, os, sys; [print(json.dumps({k: os.environ.get(k) for k in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', '_UNION_EAGER_API_KEY')}), flush=True) for line in sys.stdin]"
-    monkeypatch.setitem(proxy.AGENT_COMMANDS, "pi", [sys.executable, "-c", command])
-    with owner_client.websocket_connect("/__sg__/agent/pi") as ws:
-        ws.send_text("{}")
-        assert json.loads(ws.receive_text()) == {
-            "OPENAI_API_KEY": "openai-key",
-            "ANTHROPIC_API_KEY": "anthropic-key",
-            "_UNION_EAGER_API_KEY": None,
-        }
-
-
 def test_agent_env_scrubs_secret_shaped_suffixes(monkeypatch):
     """Future secret-shaped vars are dropped by suffix without an explicit entry."""
     monkeypatch.setenv("SOME_API_TOKEN", "x")
@@ -303,10 +266,12 @@ for line in sys.stdin:
 
 def test_agent_bridge_relays_lines_to_the_agent_process(owner_client, monkeypatch):
     """Each message, text or binary as marimo sends it, is a line on the agent's stdin; each stdout line is a message."""
-    monkeypatch.setitem(proxy.AGENT_COMMANDS, "pi", [sys.executable, "-c", _FAKE_AGENT])
+    monkeypatch.setitem(
+        proxy.AGENT_COMMANDS, "opencode", [sys.executable, "-c", _FAKE_AGENT]
+    )
     monkeypatch.setenv("PINATA_JWT", "pinata-secret")
 
-    with owner_client.websocket_connect("/__sg__/agent/pi") as ws:
+    with owner_client.websocket_connect("/__sg__/agent/opencode") as ws:
         ws.send_text('{"jsonrpc":"2.0","id":1,"method":"initialize"}')
         first = json.loads(ws.receive_text())
         ws.send_bytes(b'{"jsonrpc":"2.0","id":2}')
@@ -317,36 +282,6 @@ def test_agent_bridge_relays_lines_to_the_agent_process(owner_client, monkeypatc
         "pinata": None,
     }
     assert second["got"] == '{"jsonrpc":"2.0","id":2}'
-
-
-@pytest.mark.parametrize("agent", ["claude", "pi"])
-def test_panel_model_selection_reaches_the_agent(owner_client, monkeypatch, agent):
-    """Marimo's model picker works with each adapter's ACP method."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, agent, [sys.executable, "-c", _FAKE_AGENT]
-    )
-    request = {
-        "jsonrpc": "2.0",
-        "id": 7,
-        "method": "session/set_model",
-        "params": {"sessionId": "session-1", "modelId": "provider/model-2"},
-    }
-    with owner_client.websocket_connect(f"/__sg__/agent/{agent}") as ws:
-        ws.send_text(json.dumps(request))
-        received = json.loads(json.loads(ws.receive_text())["got"])
-    if agent == "pi":
-        assert received == {
-            "jsonrpc": "2.0",
-            "id": 7,
-            "method": "session/set_config_option",
-            "params": {
-                "sessionId": "session-1",
-                "configId": "model",
-                "value": "provider/model-2",
-            },
-        }
-    else:
-        assert received == request
 
 
 def test_agent_bridge_adds_the_stargazer_server_to_each_session(

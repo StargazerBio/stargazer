@@ -1,6 +1,6 @@
 # Agents in the Notebook
 
-The notebook editor carries two coding agents, **Claude Code** and **Pi**, hosted and in the local image alike.
+Use **Claude Code** and **Pi** in the notebook terminal, hosted and in the local image alike.
 
 ## Signing In
 
@@ -17,7 +17,7 @@ main_env = notebook_env.clone_with(
 )
 ```
 
-Pi receives those variables in the agent panel and terminal. Provider login through `pi` and `/login` in the terminal lasts until the pod stops.
+Pi inherits those variables from the terminal environment. Provider login through `pi` and `/login` in the terminal lasts until the pod stops.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
@@ -25,7 +25,7 @@ Locally, run `claude` in the terminal: it signs in for as long as the container 
 
 Conversations in workspace notebooks are saved with the notebook and can be resumed after reopening it.
 
-Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or Pi session. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
+Open the terminal with ++ctrl+grave++ and run `pi` or `claude`. Resume a Pi conversation with `pi --continue` for the latest session or `pi --resume` to choose one. The terminal is available in edit mode.
 
 ## What the Agent Can Do
 

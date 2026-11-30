@@ -51,7 +51,7 @@ that fails for any other reason is logged and tried again on the next pass.
 **Agents.** The terminal and the agents are marimo's own. marimo's agent panel
 dials each agent at a fixed port on the page's host, which a hosted pod
 doesn't serve, so every `text/html` response gets a script spliced in before
-`</body>` (`sockets.html`) that points Claude Code's and Pi's at
+`</body>` (`sockets.html`) that points Claude Code's and OpenCode's at
 `/__sg__/agent/<name>` below. The proxy changes into the notebook's folder
 once it's mounted, so the agents start there.
 
@@ -119,31 +119,28 @@ MARIMO_HTTP_PORT = 8081
 # marimo's per-notebook session caches.
 _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 
-# Service credentials never handed to either agent. Claude additionally
-# filters secret-shaped names; Pi inherits user-configured provider variables.
-# The terminal inherits the whole environment, so this is tidiness, not a boundary.
-_AGENT_SECRET_KEYS = {
-    "PINATA_JWT",
-    "FLYTE_API_KEY",
-    "UNION_API_KEY",
-    "_UNION_EAGER_API_KEY",
-}
+# Env keys never handed to the agent. The suffix list catches future
+# secret-shaped vars without an explicit entry per name. The org's Pinata key is
+# in the notebook's env on purpose, but kept from the agent, where its `env`
+# would put it in the agent's context. marimo's terminal inherits marimo's env
+# whole, so this is tidiness, not a boundary.
+_AGENT_SECRET_KEYS = {"PINATA_JWT"}
 _AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
-# The agents' own provider credentials.
-_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"}
+# The agent's own sign-in, the one secret-shaped var it needs.
+_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN"}
 
 # The agents marimo's panel can start, each speaking the Agent Client Protocol
 # on stdio, one process per panel connection, installed on PATH by the image
-# (runtime/Dockerfile). The image registers Pi in marimo's agent list.
+# (runtime/Dockerfile). The names are marimo's.
 AGENT_COMMANDS = {
     "claude": ["claude-agent-acp"],
-    "pi": ["pi-acp"],
+    "opencode": ["opencode", "acp"],
 }
 # The pod's `stargazer` MCP server, at `stargazer --http`'s default address,
 # which the launch script starts in edit mode with the pod's whole env. marimo
 # opens every session with no MCP servers, so the bridge adds this one to each
 # request that lists them (`session/new`, `session/load`, ...), in the
-# protocol's own shape. Pi reads its HTTP server from pi-mcp.json instead.
+# protocol's own shape; both agents take HTTP servers.
 STARGAZER_MCP_SERVER = {
     "type": "http",
     "name": "stargazer",
@@ -699,23 +696,18 @@ async def ready() -> Response:
     return Response("not ready", status_code=503)
 
 
-def _agent_env(name: str = "claude") -> dict[str, str]:
+def _agent_env() -> dict[str, str]:
     """Pod env with auth-critical secrets stripped, for the agent.
 
-    Pi inherits provider variables configured by the notebook owner, except
-    Stargazer's service credentials. Claude also drops secret-shaped names
-    outside its provider allowlist. This keeps casual `env` output tidy, not
-    isolated (see the module docstring).
+    Drops every key in `_AGENT_SECRET_KEYS` plus anything ending in a
+    secret-shaped suffix, so credentials stay out of casual `env` output. Not a
+    boundary (see the module docstring).
     """
     return {
         k: v
         for k, v in os.environ.items()
-        if k not in _AGENT_SECRET_KEYS
-        and (
-            name == "pi"
-            or k in _AGENT_ENV_ALLOWED
-            or not k.endswith(_AGENT_SECRET_SUFFIXES)
-        )
+        if k in _AGENT_ENV_ALLOWED
+        or (k not in _AGENT_SECRET_KEYS and not k.endswith(_AGENT_SECRET_SUFFIXES))
     }
 
 
@@ -740,10 +732,9 @@ def _with_stargazer_mcp(message: bytes) -> bytes:
 class _AgentUpstream:
     """An agent process's stdio as a channel's upstream: one line per frame."""
 
-    def __init__(self, process: asyncio.subprocess.Process, name: str) -> None:
+    def __init__(self, process: asyncio.subprocess.Process) -> None:
         """Wrap a started agent process."""
         self.process = process
-        self.name = name
 
     async def send(self, data: str | bytes) -> None:
         """Write a frame from the panel to the agent's stdin as one line.
@@ -753,18 +744,6 @@ class _AgentUpstream:
         """
         if isinstance(data, str):
             data = data.encode()
-        # marimo's model picker uses the ACP method removed by Pi's adapter SDK.
-        if self.name == "pi" and b'"session/set_model"' in data:
-            request = json.loads(data)
-            if request.get("method") == "session/set_model":
-                params = request["params"]
-                request["method"] = "session/set_config_option"
-                request["params"] = {
-                    "sessionId": params["sessionId"],
-                    "configId": "model",
-                    "value": params["modelId"],
-                }
-                data = json.dumps(request).encode()
         self.process.stdin.write(_with_stargazer_mcp(data.rstrip(b"\r\n")) + b"\n")
         await self.process.stdin.drain()
 
@@ -963,10 +942,9 @@ async def agent_bridge(websocket: WebSocket, name: str) -> None:
                 *command,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                env=_agent_env(name),
+                env=_agent_env(),
                 limit=_AGENT_LINE_LIMIT,
-            ),
-            name,
+            )
         )
 
     await _relay(websocket, start)
