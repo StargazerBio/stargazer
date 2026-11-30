@@ -1,44 +1,50 @@
 ---
-title: Keep Pi login in the notebook volume
+title: Keep Claude and Pi state in notebook volumes
 status: review
 priority: normal
 created: 2026-11-30
 pr: 187
 ---
 
-Keep Pi’s auth.json in each notebook’s volume, as requested by the user, so
-subscription sign-in and refreshed OAuth credentials survive pod replacement.
-Use one startup link beside the existing session link; no credential sync,
-checkpoint or app-level login flow. Document /login openai in the terminal.
+Persist the complete ~/.claude and ~/.pi directories in each notebook volume,
+as the user requested. This replaces the earlier selective session/auth links.
+Seed image-provided configuration without overwriting user settings. Put the
+saved directories under .agent-state so they do not become notebook-local
+project configuration directories. Keep marimo functionality unchanged.
+
+PR: https://github.com/StargazerBio/stargazer/pull/187
 
 ## Plan
 
-- Link ~/.pi/agent/auth.json to .pi-auth.json after the notebook mounts.
-- Update the agent guide and runtime architecture to describe persistent login.
-- Verify Pi’s own auth storage writes, reopens, updates and removes credentials
-  through the link from fresh homes and processes, preserving mode 0600.
+- Link ~/.claude and ~/.pi to .agent-state/claude and .agent-state/pi after
+  the notebook mounts. Copy missing image files before replacing home dirs.
+- Update the guide and runtime architecture, including /login openai.
+- Exercise whole-directory links and config seeding with fresh homes, then
+  use Pi’s auth storage to check login/credential updates/logout and mode 0600.
 
-## Verification recipe: Pi auth persistence
+## Verification recipe: whole agent directories
 
 ### Sub-features
 
-- A1: the actual launcher links the auth file into the notebook folder.
-- A2: stored login and refresh state survive a fresh home and Pi process.
-- A3: logout updates the persisted file; credentials remain mode 0600.
+- A1: the actual launcher links both agent directories into the notebook.
+- A2: shipped Pi MCP configuration is seeded and user config survives relaunch.
+- A3: stored login and updated credentials survive fresh homes and processes.
+- A4: logout updates the persisted file; credentials remain mode 0600.
 
 ### How to get to it (user POV)
 
 Open a workspace notebook’s terminal, run pi, then /login openai and choose
-ChatGPT sign-in. Reopen the notebook after its pod stops; Pi loads the login.
+ChatGPT sign-in. Saved agent state is available after the notebook reopens.
 
 ### Driving it
 
-Run the probe below in the existing Linux image containing Pi 1.7, with the
-current runtime directory mounted read-only at /updated and the scratch
-verification directory at /probe. It uses Pi’s actual AuthStorage component
-and synthetic OAuth fields. Each phase has a fresh home and separate Node
-process over the same simulated notebook volume; the real start_marimo hook
-makes the links. No real provider sign-in or network refresh is performed.
+Run this in the existing Linux image containing Pi 1.7, with the current
+runtime folder mounted read-only at /updated and the scratch verification
+folder at /probe. It needs a minimal notebook at
+/probe/workspace/pi-probe/probe.py. Each phase has a fresh home and separate
+Node process over the same simulated notebook volume; the real start_marimo
+hook makes the links. The test uses synthetic OAuth fields and Pi’s actual
+AuthStorage component; it makes no real sign-in or network refresh request.
 
 ```python
 """Exercise the real launch hook and Pi auth store across fresh homes/processes."""
@@ -68,38 +74,49 @@ if(stage==='login'){
 '''
 for stage in ('login','refresh','logout'):
     home=root/stage;home.mkdir()
+    (home/'.pi/agent').mkdir(parents=True)
+    shutil.copy('/home/flyte/.pi/agent/mcp.json',home/'.pi/agent/mcp.json')
+    (home/'.claude').mkdir()
+    (home/'.claude/settings.json').write_text('{"imageDefault": true}')
     env={**os.environ,'HOME':str(home),'SG_NOTEBOOK_MANIFEST':'synthetic-volume','PATH':str(bindir)+':'+os.environ['PATH']}
     script='MODE=edit; NOTEBOOK_PATH="$1/probe.py"; WORKDIR="$1"; WATCH=(); source <(sed -n "/^start_marimo() {/,/^}/p" /updated/launch-notebook.sh); start_marimo'
     subprocess.run(['bash','-c',script,'probe',str(volume)],env=env,check=True)
     auth=home/'.pi/agent/auth.json'
-    assert auth.is_symlink(),'Pi auth.json is not linked into the volume'
-    assert auth.resolve()==volume/'.pi-auth.json'
+    assert (home/'.pi').is_symlink(),'Pi home directory is not linked into the volume'
+    assert (home/'.claude').is_symlink(),'Claude home directory is not linked into the volume'
+    assert (home/'.pi').resolve()==volume/'.agent-state/pi'
+    assert (home/'.claude').resolve()==volume/'.agent-state/claude'
+    assert (home/'.pi/agent/mcp.json').is_file(),'shipped MCP configuration was hidden'
+    if stage=='login':
+        (home/'.pi/agent/mcp.json').write_text('{"userSetting": true}')
+        (home/'.claude/settings.json').write_text('{"userSetting": true}')
+    else:
+        assert (home/'.pi/agent/mcp.json').read_text()=='{"userSetting": true}'
+        assert (home/'.claude/settings.json').read_text()=='{"userSetting": true}'
     subprocess.run(['node','--input-type=module','-e',js,stage],env=env,check=True,timeout=20)
-    assert stat.S_IMODE((volume/'.pi-auth.json').stat().st_mode)==0o600
+    assert stat.S_IMODE((volume/'.agent-state/pi/agent/auth.json').stat().st_mode)==0o600
     print('PASS:',stage,'through volume link with fresh home and Pi process',flush=True)
-assert (volume/'.pi-auth.json').read_text().strip()=='{}'
-print('PASS: login state and refreshed credentials survive; logout updates the same file; permissions 0600')
+assert (volume/'.agent-state/pi/agent/auth.json').read_text().strip()=='{}'
+print('PASS: both agent directories persist; shipped config is seeded without replacing user changes; OAuth updates and logout persist with mode 0600')
 ```
 
 ### Gotchas
 
-The link starts dangling until Pi first writes credentials. Its file backend
-creates the target with mode 0600 and locks the resolved path; test both the
-first creation and later writes through the link.
+Pi’s MCP configuration is baked into its user directory, so linking a blank
+volume directory directly over it would hide that configuration. cp -an seeds
+missing image files while retaining user edits. .agent-state keeps the saved
+user directories separate from each tool’s project configuration discovery.
 
-## Verification evidence
+## Evidence
 
-PR: https://github.com/StargazerBio/stargazer/pull/187
-
-The probe failed first because auth.json had no volume link. With the one-line
-startup link added, Pi 1.7’s AuthStorage passed all three phases: synthetic
-login creation, reloading and modifying access/refresh credentials from a
-fresh home and process, and logout from another fresh home/process. The file
-remained mode 0600 and logout left an empty auth object in the volume.
-Repository hooks passed, including formatting, docs compilation and the unit
-suite. Independent review approved the three-file change. The probe container
-removed itself. Real sign-in, network OAuth refresh and a Union volume restart
-were not exercised; this used the existing image’s Pi with the updated launch
-script mounted read-only.
+The probe failed first because ~/.pi was not a whole-directory link. With the
+change, both links resolved inside the notebook folder, MCP configuration was
+seeded and edited Pi/Claude settings survived subsequent fresh homes. Pi’s
+AuthStorage passed synthetic login, credential rotation and logout from fresh
+processes. Credential mode remained 0600. Independent review approved the
+three-file change. Repository hooks passed including the unit suite and docs
+compilation. The probe container removed itself. Real provider sign-in and
+Union volume restart remain unverified; the probe used an existing image’s
+installed Pi with the current launcher mounted read-only.
 
 Related: [[board]], [[pi-notebooks]], [[notebook-claude-sessions]]
