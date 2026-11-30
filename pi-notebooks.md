@@ -1,124 +1,100 @@
 ---
-title: Pi in notebook editors
+title: Pi in notebook terminals
 status: review
 priority: normal
 created: 2026-11-29
 pr: 186
 ---
 
-Replace OpenCode with Pi in the notebook image and agent panel. User requested
-closing Stargazer PR 185 and implementing the simpler approach of PRs 182
-and 183. The companion infra OpenCode PR 66 is closed too.
+Pi runs in the notebook terminal. The user explicitly clarified that marimo’s
+functionality must remain unchanged. Pi’s session files use the notebook
+volume, following PR 182; OpenAI credentials use a project secret, following
+PR 183. OpenCode persistence PR 185 and infra PR 66 were closed.
 
-## Plan
+Runtime: https://github.com/StargazerBio/stargazer/pull/186
+Dashboard: https://github.com/StargazerBio/infra/pull/67
 
-- Ship pinned Pi and the existing pi-acp adapter; register Pi in marimo’s fixed agent registry
-  and transport table. Pi’s native MCP configuration connects to
-  the pod’s Stargazer server with the existing hour-long request allowance.
-- Link Pi’s session directory and ACP index into the notebook volume once
-  mounted, beside Claude’s sessions. No custom checkpoint or restore code.
-- Add an OpenAI API key to dashboard settings, as a project secret
-  passed to notebook pods only when present, like Claude’s token. Other
-  provider logins remain pod-local. Credentials stay outside the volume.
-- Update runtime and infra docs and verify through the actual agent panel.
+## Implementation
 
-## Verification recipe: Pi notebook sessions
+- Install pinned Pi 1.7.0 as the terminal command pi. Preserve the existing
+  Claude/OpenCode panel installation and configuration.
+- Link ~/.pi/agent/sessions to .pi-sessions in the notebook volume after
+  mounting it. Credentials stay outside the volume. No ACP index is needed.
+- Ship Pi’s native MCP configuration for the existing local Stargazer server,
+  with an hour per request.
+- Dashboard Settings configures only OPENAI_API_KEY. Other providers use
+  notebook-declared project secrets mapped to Pi’s environment variables.
+  Preserve and normalize all Flyte secret declaration forms at launch.
+- Keep the proxy, sockets, marimo config, OpenCode config and proxy tests
+  identical to origin/main. No Pi ACP adapter, protocol translation, or
+  compiled frontend patch belongs in this change.
 
-Pi sessions started in the panel or terminal survive a notebook pod restart.
-Provider credentials arrive from project secrets, outside the notebook volume.
+Provider reference: https://docs.pi.dev/latest/providers
+
+## Verification recipe: terminal Pi
 
 ### Sub-features
 
-- P1: Pi appears in marimo’s panel and completes a turn through ACP.
-- P2: Model choice and transcript replay after a fresh process or pod.
-- P3: Pi sees the Stargazer MCP tools.
-- P4: Only the owner can set the provider key; a missing key never blocks launch.
+- T1: The terminal command starts Pi and completes a turn.
+- T2: pi --continue resumes the same JSONL transcript in the notebook folder.
+- T3: The real launch hook links the session directory and creates no ACP index.
+- T4: Dashboard credentials remain private and notebook-declared provider
+  secrets survive launch as environment variables.
 
 ### How to get to it (user POV)
 
-Save an OpenAI key in dashboard settings. Edit a notebook, open Agents,
-and select Pi. Close and reopen the notebook to resume the conversation.
+Save an OpenAI API key in dashboard Settings. Open a notebook in edit mode,
+open its terminal with Ctrl+`, and run pi. Use pi --continue or pi --resume
+to resume a saved conversation.
 
 ### Driving it
 
-Run runtime and infra unit suites. Build the Linux notebook image. Use a
-synthetic OpenAI-compatible provider to drive an ACP turn, switch models,
-restart the agent and replay its session. Open the marimo Agents panel in
-Chrome and inspect the Pi entry and model picker. Check Pi’s native MCP tool
-listing. If reachable, deploy the debug image to the Union test account,
-restart a workspace notebook and confirm its transcript and session ID
-survive the volume commit. Stop all apps started by verification.
+Run the runtime hooks and infra unit suite. The terminal probe below runs
+against the pinned installed Pi in a Linux image, with the current runtime
+folder mounted read-only at /updated and a scratch directory at /probe.
+That scratch directory supplies provider.py (below), pi-config/models.json
+with two synthetic openai-completions models probe-one and probe-two at
+http://127.0.0.1:19099/v1, pi-config/settings.json selecting probe/probe-one,
+and workspace/pi-probe/probe.py, a minimal notebook. Use only synthetic keys.
 
-### Gotchas
+```python
+"""Exercise the terminal CLI and current launch hook without ACP."""
+import json, os, shutil, socket, subprocess, tempfile, time
+from pathlib import Path
+root=Path(tempfile.mkdtemp(prefix='pi-terminal-'))
+home=root/'home'; agent=home/'.pi/agent'; agent.mkdir(parents=True)
+volume=root/'notebook'; volume.mkdir()
+for name in ('models.json','settings.json'):
+    shutil.copy('/probe/pi-config/'+name,agent/name)
+shutil.copy('/probe/workspace/pi-probe/probe.py',volume/'probe.py')
+bindir=root/'bin'; bindir.mkdir()
+marimo=bindir/'marimo'
+marimo.write_text('#!/bin/bash\ntest -L "$HOME/.claude/projects" && test -L "$HOME/.pi/agent/sessions" && test ! -e "$HOME/.pi/pi-acp" && echo "PASS: launch hook links only session directories"\n')
+marimo.chmod(0o755)
+env={**os.environ,'HOME':str(home),'SG_NOTEBOOK_MANIFEST':'test-volume','PATH':str(bindir)+':'+os.environ['PATH']}
+script='MODE=edit; NOTEBOOK_PATH="$1/probe.py"; WORKDIR="$1"; WATCH=(); source <(sed -n "/^start_marimo() {/,/^}/p" /updated/launch-notebook.sh); start_marimo'
+subprocess.run(['bash','-c',script,'probe',str(volume)],env=env,check=True)
+server=subprocess.Popen(['python','/probe/provider.py'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    for _ in range(100):
+        try:
+            with socket.create_connection(('127.0.0.1',19099),timeout=.2):break
+        except OSError:time.sleep(.05)
+    for args in (['--print','Remember the word heron.'],['--continue','--print','Which word did I ask you to remember?']):
+        result=subprocess.run(['pi',*args],cwd=volume,env=env,capture_output=True,text=True,timeout=40)
+        assert result.returncode==0,(result.stdout,result.stderr)
+        assert 'heron' in result.stdout,result.stdout
+    files=list((volume/'.pi-sessions').rglob('*.jsonl'))
+    assert len(files)==1,files
+    entries=[json.loads(line) for line in files[0].read_text().splitlines()]
+    assert sum(e.get('message',{}).get('role')=='user' for e in entries)==2
+    assert not list(volume.rglob('auth.json'))
+    print('PASS: terminal Pi continues the same persisted JSONL conversation; no ACP index or credentials in volume')
+finally:
+    server.terminate();server.wait()
+```
 
-The ACP adapter stores its session index separately under ~/.pi/pi-acp, so
-both that index and ~/.pi/agent/sessions must link into the notebook volume.
-Pi’s native MCP config is shipped because pi-acp does not forward ACP MCP
-server declarations. Marimo’s fixed agent registry requires a build-time
-Pi registration in its warmed frontend as well as its runtime copy.
-
-
-## Evidence so far
-
-- New runtime provider-key test failed first with KeyError OPENROUTER_API_KEY.
-- New infra tests failed first on absent pi_key launch input, absent pod
-  argument, and accepting a visitor’s key. After implementation: runtime
-  unit tier 315 passed; infra unit tier 476 passed.
-- Pi 1.7.0 with pi-acp 0.0.35 opened an ACP session and returned both models
-  and modes in marimo’s supported shape.
-- Independent code review approved both diffs after correcting the full Pi
-  frontend registration rather than only its menu label.
-
-## Review evidence
-
-Runtime PR: https://github.com/StargazerBio/stargazer/pull/186
-Companion: https://github.com/StargazerBio/infra/pull/67
-
-- The full repository hooks passed after adding the Pi-only model setter
-  translation. A new two-agent test failed only for Pi before the fix and
-  passed for both afterwards. Infra’s full suite passed 476 tests.
-- Published amd64 image ghcr.io/stargazerbio/debug:pi-notebooks, digest
-  sha256:9ad29d02686a2f79c025b7a401ad9fccf120a216f1e0cf5f7597881913bf8627.
-- Through the real proxy WebSocket: synthetic provider turn, model switch,
-  and a real Stargazer list_tasks call via Pi codemode succeeded. Pi listed
-  all 11 Stargazer MCP tools.
-- Recreated the Linux container with the same mounted notebook folder. The
-  original session ID 01a22b61-c196-7261-afbe-6801361634b4 replayed its
-  transcript, retained probe/probe-two, and answered heron from prior context.
-  Pi’s terminal CLI resumed that same session and answered heron too.
-- Stored JSONL entries, model change and ACP index checked directly in the
-  notebook folder; no auth.json was stored there. Running the launch script’s
-  actual start_marimo hook against an existing test folder produced all
-  three expected symlinks.
-- In the in-app browser: Pi appeared in the session menu and help command,
-  connected under its own name, selected probe/probe-two, completed a turn
-  and reloaded the original browser session with its model and transcript.
-- Devbox dashboard Settings displayed Pi’s password field and unset status.
-- Independent code review approved both diffs and the model setter fix.
-
-### Verification limits and cleanup
-
-The local sandbox server stalled during its websocket handshake. The browser
-smoke therefore used the image’s pinned marimo directly without sandbox; the
-ACP and fresh-container checks used the shipped proxy and agents. A Union
-restart and real provider authentication remain unverified: the available
-browser needed the test account’s GitHub sign-in. No user credential was
-requested or used for the synthetic provider.
-
-The hosted image-build run ubltv6b6hw7qptgkfffl in flytesnacks was aborted,
-the u-pryce dashboard stopped, and live runs were empty in both projects.
-The devbox dashboard is DESIRED_STATE_STOPPED. The local sg-pi-probe container
-was removed.
-
-### Synthetic provider used for the drive
-
-Save this as provider.py in a scratch directory mounted at /probe, and start
-it inside the test container alongside the normal launcher. Pi’s private
-models.json defines probe/probe-one and probe/probe-two with the
-openai-completions API at http://127.0.0.1:19099/v1 and a synthetic API key;
-settings.json selects probe/probe-one. Mount only the notebook folder between
-container recreations, and recreate the normal session/index links there.
-The provider’s assertions check that the real MCP tool returned task names.
+The synthetic provider:
 
 ```python
 """Synthetic provider for the Pi integration drive; never calls a paid model."""
@@ -158,72 +134,30 @@ class Provider(BaseHTTPRequestHandler):
 ThreadingHTTPServer(('0.0.0.0',19099),Provider).serve_forever()
 ```
 
-### ACP client used for the drive
+### Evidence
 
-Save as ws-probe.py. Run with the project’s pixi Python and arguments
-ws://localhost:18085/__sg__/agent/pi, a scratch session-ID file, and new,
-load or tools. The tools drive uses its own ID file. For container
-recreation, reuse the first session-ID file and the mounted notebook folder.
+- Runtime unit suite: 314 passed; commit hooks also check formatting and
+  docs compilation. Infra’s full suite: 480 passed.
+- Exact diff checks show proxy.py, sockets.html, marimo.toml,
+  opencode.jsonc and test_proxy.py match origin/main.
+- Terminal probe passed: the actual current start_marimo hook made the
+  Claude and Pi session links without an ACP index. Pi then completed a turn
+  and pi --continue recalled heron in the same JSONL file. The notebook
+  folder held no auth.json. No paid model request was made.
+- Infra tests cover private OpenAI key storage, owner checks, conditional
+  secret injection, custom secret aliases, and string/single-Secret/list
+  forms. Missing behaviors failed before implementation.
+- Independent code review approved the final terminal-only scope.
 
-```python
-"""Drive the notebook proxy's actual ACP websocket, then reload its session."""
-import asyncio, json, sys
-from pathlib import Path
-import websockets
-async def main():
- url=sys.argv[1]; state_path=Path(sys.argv[2]); mode=sys.argv[3]
- async with websockets.connect(url,max_size=64*1024**2) as ws:
-  events=[]
-  async def call(id,method,params):
-   await ws.send(json.dumps(dict(jsonrpc='2.0',id=id,method=method,params=params)))
-   while True:
-    obj=json.loads(await asyncio.wait_for(ws.recv(),90))
-    if obj.get('method')=='session/update':events.append(obj['params']['update'])
-    if obj.get('id')==id:
-     assert 'error' not in obj,obj
-     return obj.get('result',{})
-  init=await call(1,'initialize',{'protocolVersion':1,'clientCapabilities':{},'clientInfo':{'name':'stargazer-probe','version':'1'}})
-  print('agent:',init['agentInfo'],flush=True)
-  if mode in ('new','tools'):
-   session=await call(2,'session/new',{'cwd':'/workspace/pi-probe','mcpServers':[]})
-   sid=session['sessionId'];state_path.write_text(sid)
-   print('models:',session['models'],flush=True)
-   await call(3,'session/set_model',{'sessionId':sid,'modelId':'probe/probe-two'})
-   result=await call(4,'session/prompt',{'sessionId':sid,'prompt':[{'type':'text','text':('Please list tasks using Stargazer.' if mode=='tools' else 'Remember the word heron.')}]})
-  else:
-   sid=state_path.read_text();session=await call(2,'session/load',{'sessionId':sid,'cwd':'/workspace/pi-probe','mcpServers':[]})
-   assert session['models']['currentModelId']=='probe/probe-two',session
-   # Replay notifications may follow the load response; the next call drains them.
-   result=await call(4,'session/prompt',{'sessionId':sid,'prompt':[{'type':'text','text':'Which word did I ask you to remember?'}]})
-  assert result['stopReason']=='end_turn',result
-  text=''.join(e.get('content',{}).get('text','') for e in events if e.get('sessionUpdate')=='agent_message_chunk')
-  assert ('Stargazer tools returned successfully.' if mode=='tools' else 'heron') in text,events
-  print('session:',sid,'mode:',mode,'text:',text,flush=True)
-  print('PASS: turn and model persistence' if mode=='load' else 'PASS: turn and model switch',flush=True)
-asyncio.run(main())
-```
+### Limits and cleanup
 
-## OpenAI and custom provider environment follow-up
-
-The user selected OpenAI as the sole dashboard provider, confirmed against
-https://docs.pi.dev/latest/providers. Settings now stores OPENAI_API_KEY.
-Pi inherits the notebook’s provider environment variables generically, with
-Pinata and Flyte/Union service credentials filtered. Claude retains its
-existing secret-suffix filtering. No other provider controls are added.
-
-The launcher preserves notebook-declared secrets alongside the service and
-OpenAI secrets. Flyte’s secrets_from_request normalizes its supported string,
-single-Secret and list forms; tests reproduced their previous failure first.
-The guide shows declaring a project secret as a provider environment variable.
-
-Runtime credential/helper subprocess tests failed first and then passed (37
-proxy tests); runtime commit hooks passed including the full unit suite and
-docs compilation. Infra’s full suite passed 480 tests. A container using Pi
-1.7.0 and the updated proxy mounted read-only discovered OpenAI and Anthropic
-from synthetic environment credentials while the Union service key was
-filtered. No paid provider request was made, no new full image was built for
-this follow-up, and the temporary probe container removed itself. The earlier
-debug image and browser evidence cover the unchanged session/ACP integration.
-Independent review approved the environment changes and normalization fix.
+The terminal smoke used the installed Pi from the earlier debug image with
+the current launch script mounted; the full image has not been rebuilt after
+this simplification. The earlier browser/ACP evidence describes an abandoned
+approach and does not validate the final scope. A Union restart and real
+provider authentication remain unverified because the browser needs the test
+account’s GitHub sign-in. Test dashboards are stopped, the remote build was
+aborted, and no live test runs remain. The terminal probe container removed
+itself.
 
 Related: [[board]], [[notebook-claude-sessions]], [[claude-token-secret]], [[agent-mcp]]
