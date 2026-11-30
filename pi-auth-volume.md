@@ -8,15 +8,13 @@ pr: 187
 
 Persist the complete ~/.claude and ~/.pi directories in each notebook volume,
 as the user requested. This replaces the earlier selective session/auth links.
-Seed image-provided configuration without overwriting user settings. Put the
-saved directories under .agent-state so they do not become notebook-local
-project configuration directories. Keep marimo functionality unchanged.
+Seed image-provided configuration without overwriting user settings. Use .claude and .pi directly in the notebook working directory. Keep marimo functionality unchanged.
 
 PR: https://github.com/StargazerBio/stargazer/pull/187
 
 ## Plan
 
-- Link ~/.claude and ~/.pi to .agent-state/claude and .agent-state/pi after
+- Link ~/.claude and ~/.pi to .claude and .pi in the notebook folder after
   the notebook mounts. Copy missing image files before replacing home dirs.
 - Update the guide and runtime architecture, including /login openai.
 - Exercise whole-directory links and config seeding with fresh homes, then
@@ -84,8 +82,8 @@ for stage in ('login','refresh','logout'):
     auth=home/'.pi/agent/auth.json'
     assert (home/'.pi').is_symlink(),'Pi home directory is not linked into the volume'
     assert (home/'.claude').is_symlink(),'Claude home directory is not linked into the volume'
-    assert (home/'.pi').resolve()==volume/'.agent-state/pi'
-    assert (home/'.claude').resolve()==volume/'.agent-state/claude'
+    assert (home/'.pi').resolve()==volume/'.pi'
+    assert (home/'.claude').resolve()==volume/'.claude'
     assert (home/'.pi/agent/mcp.json').is_file(),'shipped MCP configuration was hidden'
     if stage=='login':
         (home/'.pi/agent/mcp.json').write_text('{"userSetting": true}')
@@ -94,9 +92,9 @@ for stage in ('login','refresh','logout'):
         assert (home/'.pi/agent/mcp.json').read_text()=='{"userSetting": true}'
         assert (home/'.claude/settings.json').read_text()=='{"userSetting": true}'
     subprocess.run(['node','--input-type=module','-e',js,stage],env=env,check=True,timeout=20)
-    assert stat.S_IMODE((volume/'.agent-state/pi/agent/auth.json').stat().st_mode)==0o600
+    assert stat.S_IMODE((volume/'.pi/agent/auth.json').stat().st_mode)==0o600
     print('PASS:',stage,'through volume link with fresh home and Pi process',flush=True)
-assert (volume/'.agent-state/pi/agent/auth.json').read_text().strip()=='{}'
+assert (volume/'.pi/agent/auth.json').read_text().strip()=='{}'
 print('PASS: both agent directories persist; shipped config is seeded without replacing user changes; OAuth updates and logout persist with mode 0600')
 ```
 
@@ -104,8 +102,7 @@ print('PASS: both agent directories persist; shipped config is seeded without re
 
 Pi’s MCP configuration is baked into its user directory, so linking a blank
 volume directory directly over it would hide that configuration. cp -an seeds
-missing image files while retaining user edits. .agent-state keeps the saved
-user directories separate from each tool’s project configuration discovery.
+missing image files while retaining user edits. The user chose the direct .claude and .pi layout in the notebook folder.
 
 ## Evidence
 
