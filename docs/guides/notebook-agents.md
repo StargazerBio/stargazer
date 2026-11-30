@@ -25,6 +25,10 @@ Locally, run `claude` in the terminal: it signs in for as long as the container 
 
 ## Starting a Session
 
+The external Agents tab is hidden by default because its stock setup commands
+expect separate ports that hosted notebooks do not expose. Use the notebook
+terminal for agents; marimo’s regular AI chat remains available.
+
 Agent conversations, settings and saved sign-ins are kept with each workspace notebook and are available when it is reopened.
 
 Open the terminal with ++ctrl+grave++ and run `pi` or `claude`. Resume a Pi conversation with `pi --continue` for the latest session or `pi --resume` to choose one. The terminal is available in edit mode.
