@@ -1,14 +1,14 @@
 # Agents in the Notebook
 
-Use **Claude Code** and **Pi** in the notebook terminal, hosted and in the local image alike.
+**Claude Code is Stargazer’s primary supported agent.** Configure it once in dashboard settings to use it across your notebooks. **Pi** is also available in the terminal, with configuration and login kept separately for each notebook.
 
 ## Signing In
 
-**Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
+**Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in using the same account.
 
 **Pi.** To use your ChatGPT subscription, run `pi` in the terminal, enter `/login openai`, and choose **Sign in with ChatGPT**. Pi saves the login with that workspace notebook, so it survives reopening the notebook after its pod stops. See [Pi’s subscription login options](https://docs.pi.dev/latest/subscriptions).
 
-For OpenAI API billing, paste an API key into your dashboard’s Pi settings. Every notebook you open after that uses it. Other providers use [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
+For API-key authentication, use `/login` inside Pi, or supply [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
 
 ```python
 import flyte
@@ -19,7 +19,7 @@ main_env = notebook_env.clone_with(
 )
 ```
 
-Pi inherits those variables from the terminal environment. Sign-ins made through `/login` are saved with workspace notebooks; `/logout` removes the saved provider login.
+Pi inherits those variables from the terminal environment. **Pi configuration and login are per notebook:** another notebook does not inherit that setup or sign-in. Saved state survives that notebook’s pod restarting, but it is not synchronized across notebooks. `/logout` removes the saved provider login from that notebook.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
