@@ -6,7 +6,9 @@ Use **Claude Code** and **Pi** in the notebook terminal, hosted and in the local
 
 **Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
 
-**Pi.** Paste an OpenAI API key into your dashboard’s Pi settings. Every notebook you open after that uses it. Other providers use [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
+**Pi.** To use your ChatGPT subscription, run `pi` in the terminal, enter `/login openai`, and choose **Sign in with ChatGPT**. Pi saves the login with that workspace notebook, so it survives reopening the notebook after its pod stops. See [Pi’s subscription login options](https://docs.pi.dev/latest/subscriptions).
+
+For OpenAI API billing, paste an API key into your dashboard’s Pi settings. Every notebook you open after that uses it. Other providers use [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
 
 ```python
 import flyte
@@ -17,7 +19,7 @@ main_env = notebook_env.clone_with(
 )
 ```
 
-Pi inherits those variables from the terminal environment. Provider login through `pi` and `/login` in the terminal lasts until the pod stops.
+Pi inherits those variables from the terminal environment. Sign-ins made through `/login` are saved with workspace notebooks; `/logout` removes the saved provider login.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
