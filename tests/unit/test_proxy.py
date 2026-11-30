@@ -233,17 +233,41 @@ def test_agent_env_keeps_the_claude_sign_in_token(monkeypatch):
     assert "PINATA_JWT" not in env
 
 
-def test_agent_env_keeps_the_pi_provider_key(monkeypatch):
-    """Pi can use its provider while the project's other credentials stay private."""
-    monkeypatch.setenv("OPENROUTER_API_KEY", "pi-provider-key")
-    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
-    monkeypatch.setenv("UNION_API_KEY", "project-secret")
+def test_agent_env_keeps_pi_credentials_and_scrubs_service_credentials(monkeypatch):
+    """Pi inherits user-configured provider variables, but not Stargazer service keys."""
+    providers = {
+        "OPENAI_API_KEY": "openai-key",
+        "ANTHROPIC_API_KEY": "anthropic-key",
+        "COPILOT_GITHUB_TOKEN": "copilot-token",
+        "CUSTOM_PROVIDER_SECRET": "custom-secret",
+    }
+    services = {
+        "PINATA_JWT": "pinata-secret",
+        "UNION_API_KEY": "project-secret",
+        "FLYTE_API_KEY": "flyte-secret",
+        "_UNION_EAGER_API_KEY": "in-cluster-secret",
+    }
+    for key, value in {**providers, **services}.items():
+        monkeypatch.setenv(key, value)
+    env = proxy._agent_env("pi")
+    assert {key: env.get(key) for key in providers} == providers
+    assert not set(services).intersection(env)
 
-    env = proxy._agent_env()
 
-    assert env["OPENROUTER_API_KEY"] == "pi-provider-key"
-    assert "PINATA_JWT" not in env
-    assert "UNION_API_KEY" not in env
+def test_pi_process_inherits_other_provider_environment(owner_client, monkeypatch):
+    """A notebook's provider secrets reach the actual Pi subprocess."""
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-key")
+    monkeypatch.setenv("_UNION_EAGER_API_KEY", "project-key")
+    command = "import json, os, sys; [print(json.dumps({k: os.environ.get(k) for k in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', '_UNION_EAGER_API_KEY')}), flush=True) for line in sys.stdin]"
+    monkeypatch.setitem(proxy.AGENT_COMMANDS, "pi", [sys.executable, "-c", command])
+    with owner_client.websocket_connect("/__sg__/agent/pi") as ws:
+        ws.send_text("{}")
+        assert json.loads(ws.receive_text()) == {
+            "OPENAI_API_KEY": "openai-key",
+            "ANTHROPIC_API_KEY": "anthropic-key",
+            "_UNION_EAGER_API_KEY": None,
+        }
 
 
 def test_agent_env_scrubs_secret_shaped_suffixes(monkeypatch):

@@ -6,7 +6,18 @@ The notebook editor carries two coding agents, **Claude Code** and **Pi**, hoste
 
 **Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
 
-**Pi.** Paste an OpenRouter API key into your dashboard’s Pi settings. Every notebook you open after that uses it. For another provider, open the notebook’s terminal with ++ctrl+grave++, run `pi` and use `/login`; that sign-in lasts until the pod stops.
+**Pi.** Paste an OpenAI API key into your dashboard’s Pi settings. Every notebook you open after that uses it. Other providers use [Pi’s documented environment variables](https://docs.pi.dev/latest/providers). Create a secret in your project and expose it through `main_env` in the notebook’s setup block, for example:
+
+```python
+import flyte
+from stargazer.notebooks import notebook_env
+
+main_env = notebook_env.clone_with(
+    secrets=[flyte.Secret(key="my-provider-key", as_env_var="ANTHROPIC_API_KEY")],
+)
+```
+
+Pi receives those variables in the agent panel and terminal. Provider login through `pi` and `/login` in the terminal lasts until the pod stops.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 

@@ -119,15 +119,18 @@ MARIMO_HTTP_PORT = 8081
 # marimo's per-notebook session caches.
 _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 
-# Env keys never handed to the agent. The suffix list catches future
-# secret-shaped vars without an explicit entry per name. The org's Pinata key is
-# in the notebook's env on purpose, but kept from the agent, where its `env`
-# would put it in the agent's context. marimo's terminal inherits marimo's env
-# whole, so this is tidiness, not a boundary.
-_AGENT_SECRET_KEYS = {"PINATA_JWT"}
+# Service credentials never handed to either agent. Claude additionally
+# filters secret-shaped names; Pi inherits user-configured provider variables.
+# The terminal inherits the whole environment, so this is tidiness, not a boundary.
+_AGENT_SECRET_KEYS = {
+    "PINATA_JWT",
+    "FLYTE_API_KEY",
+    "UNION_API_KEY",
+    "_UNION_EAGER_API_KEY",
+}
 _AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
 # The agents' own provider credentials.
-_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY"}
+_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"}
 
 # The agents marimo's panel can start, each speaking the Agent Client Protocol
 # on stdio, one process per panel connection, installed on PATH by the image
@@ -696,18 +699,23 @@ async def ready() -> Response:
     return Response("not ready", status_code=503)
 
 
-def _agent_env() -> dict[str, str]:
+def _agent_env(name: str = "claude") -> dict[str, str]:
     """Pod env with auth-critical secrets stripped, for the agent.
 
-    Drops every key in `_AGENT_SECRET_KEYS` plus anything ending in a
-    secret-shaped suffix, so credentials stay out of casual `env` output. Not a
-    boundary (see the module docstring).
+    Pi inherits provider variables configured by the notebook owner, except
+    Stargazer's service credentials. Claude also drops secret-shaped names
+    outside its provider allowlist. This keeps casual `env` output tidy, not
+    isolated (see the module docstring).
     """
     return {
         k: v
         for k, v in os.environ.items()
-        if k in _AGENT_ENV_ALLOWED
-        or (k not in _AGENT_SECRET_KEYS and not k.endswith(_AGENT_SECRET_SUFFIXES))
+        if k not in _AGENT_SECRET_KEYS
+        and (
+            name == "pi"
+            or k in _AGENT_ENV_ALLOWED
+            or not k.endswith(_AGENT_SECRET_SUFFIXES)
+        )
     }
 
 
@@ -955,7 +963,7 @@ async def agent_bridge(websocket: WebSocket, name: str) -> None:
                 *command,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                env=_agent_env(),
+                env=_agent_env(name),
                 limit=_AGENT_LINE_LIMIT,
             ),
             name,
