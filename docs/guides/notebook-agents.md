@@ -1,18 +1,20 @@
 # Agents in the Notebook
 
-The notebook editor carries two coding agents, **Claude Code** and **OpenCode**, hosted and in the local image alike.
+The notebook editor carries two coding agents, **Claude Code** and **Pi**, hosted and in the local image alike.
 
 ## Signing In
 
 **Claude Code.** Run `claude setup-token` on your own machine and paste the token into your dashboard's settings. Every notebook you open after that is signed in.
 
-**OpenCode.** Press ++ctrl+grave++ in the notebook to open its terminal and run `opencode auth login`, each time a notebook starts.
+**Pi.** Paste an OpenRouter API key into your dashboard’s Pi settings. Every notebook you open after that uses it. For another provider, open the notebook’s terminal with ++ctrl+grave++, run `pi` and use `/login`; that sign-in lasts until the pod stops.
 
 Locally, run `claude` in the terminal: it signs in for as long as the container runs.
 
 ## Starting a Session
 
-Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or OpenCode session. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
+Conversations in workspace notebooks are saved with the notebook and can be resumed after reopening it.
+
+Open the AI panel from the sidebar, switch to **Agents** and start a new Claude or Pi session. The terminal and the agent are part of the editor, so a notebook opened to run has neither.
 
 ## What the Agent Can Do
 

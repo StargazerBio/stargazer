@@ -7,11 +7,11 @@
 
 # The agents for marimo's agent panel, pinned: Claude Code's Agent Client
 # Protocol adapter, with the Claude Code binary its agent SDK ships, and
-# OpenCode, a native binary that speaks the protocol itself. Node is copied
+# Pi with its ACP adapter. Node is copied
 # into the image below.
 FROM node:22.23.4-bookworm-slim AS agent
 RUN npm install -g --omit=dev @agentclientprotocol/claude-agent-acp@0.99.1 \
-        opencode-ai@1.19.5 \
+        @earendil-works/pi-coding-agent@1.7.0 pi-acp@0.0.35 \
     && npm cache clean --force
 
 FROM ghcr.io/prefix-dev/pixi:0.83.0 AS pixi
@@ -40,14 +40,17 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
 COPY --from=agent /usr/local/bin/node /usr/local/bin/
 COPY --from=agent /usr/local/lib/node_modules/@agentclientprotocol \
     /usr/local/lib/node_modules/@agentclientprotocol
-COPY --from=agent /usr/local/lib/node_modules/opencode-ai/bin/opencode.exe \
-    /usr/local/bin/opencode
+COPY --from=agent /usr/local/lib/node_modules/@earendil-works \
+    /usr/local/lib/node_modules/@earendil-works
+COPY --from=agent /usr/local/lib/node_modules/pi-acp /usr/local/lib/node_modules/pi-acp
 RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
     && ln -s "$ACP/dist/index.js" /usr/local/bin/claude-agent-acp \
     && ln -s "$(ls -d "$ACP"/node_modules/@anthropic-ai/claude-agent-sdk-linux-* \
         | grep -v musl)/claude" /usr/local/bin/claude \
     && claude --version && claude-agent-acp --help >/dev/null \
-    && opencode --version
+    && ln -s /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /usr/local/bin/pi \
+    && ln -s /usr/local/lib/node_modules/pi-acp/dist/index.js /usr/local/bin/pi-acp \
+    && pi --version
 
 # The runtime's venv: the proxy's packages from the project's `runtime` group,
 # `flyte` among them (hosted pods start under it, and the proxy stores
@@ -103,7 +106,7 @@ RUN PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked \
 # ~/.stargazer exists so a volume mounted there takes its ownership.
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
-COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/opencode.jsonc
+COPY --chown=flyte:flyte runtime/pi-mcp.json /home/flyte/.pi/agent/mcp.json
 # Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN, but without this it still
 # runs its first-time setup (theme picker) in every new pod's terminal.
 COPY --chown=flyte:flyte runtime/claude.json /home/flyte/.claude.json
@@ -176,6 +179,26 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
         && rm -rf "${env%/envs/*}" \
         || exit 1; \
     done
+
+USER root
+
+# marimo 0.25.1 has a fixed agent registry. Register Pi in the panel and
+# transport table, retaining the existing port. Patch the warmed copies too;
+# fail the build if a marimo upgrade changes either registry.
+RUN python - <<'PYCODE'
+from pathlib import Path
+panels = list(Path("/opt").rglob("agent-panel-*.js"))
+assert panels, "marimo agent panel missing"
+for panel in panels:
+    source = panel.read_text()
+    assert 'id:`opencode`,displayName:`OpenCode`' in source or 'id:`pi`,displayName:`Pi`' in source, panel
+    panel.write_text(source.replace('id:`opencode`,displayName:`OpenCode`', 'id:`pi`,displayName:`Pi`').replace('iconId:`opencode`', 'iconId:`pi`'))
+    registries = [p for p in panel.parent.glob("index-*.js") if 'command:`npx opencode-ai acp`' in p.read_text() or 'command:`pi-acp`' in p.read_text()]
+    assert len(registries) == 1, "marimo agent transport registry changed"
+    registry = registries[0]
+    registry.write_text(registry.read_text().replace('`opencode`', '`pi`').replace('opencode:{port:3023,command:`npx opencode-ai acp`', 'pi:{port:3023,command:`pi-acp`'))
+PYCODE
+USER flyte
 
 # Not /workspace: a hosted pod's `fserve` unpacks its code bundle and writes
 # its parameters file into the working directory, and a notebook's volume is

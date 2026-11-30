@@ -37,7 +37,7 @@
   var origin = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host;
   var agents = {};
   agents['//' + location.hostname + ':3017/message'] = 'claude';
-  agents['//' + location.hostname + ':3023/message'] = 'opencode';
+  agents['//' + location.hostname + ':3023/message'] = 'pi';
 
   // Where a socket for `url` goes through the proxy, or null if it doesn't.
   function routed(url) {

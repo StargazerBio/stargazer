@@ -233,6 +233,19 @@ def test_agent_env_keeps_the_claude_sign_in_token(monkeypatch):
     assert "PINATA_JWT" not in env
 
 
+def test_agent_env_keeps_the_pi_provider_key(monkeypatch):
+    """Pi can use its provider while the project's other credentials stay private."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "pi-provider-key")
+    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
+    monkeypatch.setenv("UNION_API_KEY", "project-secret")
+
+    env = proxy._agent_env()
+
+    assert env["OPENROUTER_API_KEY"] == "pi-provider-key"
+    assert "PINATA_JWT" not in env
+    assert "UNION_API_KEY" not in env
+
+
 def test_agent_env_scrubs_secret_shaped_suffixes(monkeypatch):
     """Future secret-shaped vars are dropped by suffix without an explicit entry."""
     monkeypatch.setenv("SOME_API_TOKEN", "x")
@@ -266,12 +279,10 @@ for line in sys.stdin:
 
 def test_agent_bridge_relays_lines_to_the_agent_process(owner_client, monkeypatch):
     """Each message, text or binary as marimo sends it, is a line on the agent's stdin; each stdout line is a message."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, "opencode", [sys.executable, "-c", _FAKE_AGENT]
-    )
+    monkeypatch.setitem(proxy.AGENT_COMMANDS, "pi", [sys.executable, "-c", _FAKE_AGENT])
     monkeypatch.setenv("PINATA_JWT", "pinata-secret")
 
-    with owner_client.websocket_connect("/__sg__/agent/opencode") as ws:
+    with owner_client.websocket_connect("/__sg__/agent/pi") as ws:
         ws.send_text('{"jsonrpc":"2.0","id":1,"method":"initialize"}')
         first = json.loads(ws.receive_text())
         ws.send_bytes(b'{"jsonrpc":"2.0","id":2}')

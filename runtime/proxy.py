@@ -51,7 +51,7 @@ that fails for any other reason is logged and tried again on the next pass.
 **Agents.** The terminal and the agents are marimo's own. marimo's agent panel
 dials each agent at a fixed port on the page's host, which a hosted pod
 doesn't serve, so every `text/html` response gets a script spliced in before
-`</body>` (`sockets.html`) that points Claude Code's and OpenCode's at
+`</body>` (`sockets.html`) that points Claude Code's and Pi's at
 `/__sg__/agent/<name>` below. The proxy changes into the notebook's folder
 once it's mounted, so the agents start there.
 
@@ -126,21 +126,21 @@ _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 # whole, so this is tidiness, not a boundary.
 _AGENT_SECRET_KEYS = {"PINATA_JWT"}
 _AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
-# The agent's own sign-in, the one secret-shaped var it needs.
-_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN"}
+# The agents' own provider credentials.
+_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY"}
 
 # The agents marimo's panel can start, each speaking the Agent Client Protocol
 # on stdio, one process per panel connection, installed on PATH by the image
-# (runtime/Dockerfile). The names are marimo's.
+# (runtime/Dockerfile). The image registers Pi in marimo's agent list.
 AGENT_COMMANDS = {
     "claude": ["claude-agent-acp"],
-    "opencode": ["opencode", "acp"],
+    "pi": ["pi-acp"],
 }
 # The pod's `stargazer` MCP server, at `stargazer --http`'s default address,
 # which the launch script starts in edit mode with the pod's whole env. marimo
 # opens every session with no MCP servers, so the bridge adds this one to each
 # request that lists them (`session/new`, `session/load`, ...), in the
-# protocol's own shape; both agents take HTTP servers.
+# protocol's own shape. Pi reads its HTTP server from pi-mcp.json instead.
 STARGAZER_MCP_SERVER = {
     "type": "http",
     "name": "stargazer",

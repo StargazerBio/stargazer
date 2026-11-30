@@ -16,8 +16,8 @@
 # Three things happen on startup:
 #
 #   1. In the background, wait for the notebook's file to exist, which for a
-#      volume is the proxy mounting it (step 3), then link Claude Code's
-#      sessions (`~/.claude/projects`) into a volume notebook's folder, pin the
+#      volume is the proxy mounting it (step 3), then link the agents'
+#      sessions into a volume notebook's folder, pin the
 #      header's Python to the image's own minor version when it pins none, so
 #      pixi's sandbox doesn't take conda-forge's newest and fail, and copy an
 #      old header's uv source for the SDK to where pixi reads it. Then start marimo on
@@ -84,12 +84,15 @@ start_marimo() {
     waited=$((waited + 1))
   done
 
-  # Claude Code's sessions live in the notebook's volume, so the save passes
+  # The agents' sessions live in the notebook's volume, so the save passes
   # commit them with the notebook and the next pod resumes them. The pod holds
   # one notebook, so every session here is this notebook's.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
-    mkdir -p "${WORKDIR}/.claude-sessions" "${HOME}/.claude"
+    mkdir -p "${WORKDIR}/.claude-sessions" "${HOME}/.claude" \
+      "${WORKDIR}/.pi-sessions" "${WORKDIR}/.pi-acp" "${HOME}/.pi/agent"
     ln -sfn "${WORKDIR}/.claude-sessions" "${HOME}/.claude/projects"
+    ln -sfn "${WORKDIR}/.pi-sessions" "${HOME}/.pi/agent/sessions"
+    ln -sfn "${WORKDIR}/.pi-acp" "${HOME}/.pi/pi-acp"
   fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's
