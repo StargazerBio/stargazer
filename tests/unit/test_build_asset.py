@@ -135,3 +135,17 @@ class TestPublishFileTool:
         assert [(r["cid"], r["keyvalues"]) for r in result] == [
             (stored["cid"], {"asset": "sample_sheet_probe", "_owner": "u1"})
         ]
+
+
+@pytest.mark.parametrize(
+    "keyvalues",
+    [
+        {"asset": "alignment", "duplicates_marked": '"false"'},
+        {"asset": "anndata", "n_obs": "[]"},
+        {"asset": "anndata", "n_obs": "true"},
+        {"asset": "variants", "source_cids": "[1]"},
+    ],
+)
+def test_json_values_must_match_the_declared_type(keyvalues):
+    with pytest.raises(ValueError, match="takes"):
+        build_asset(keyvalues)

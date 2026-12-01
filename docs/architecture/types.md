@@ -30,7 +30,7 @@ Subclasses declare `_asset_key`, a unique string naming the kind, plus typed dat
 
 A task writes an extra through `store`'s `keyvalues` argument: `Alignment.store(path, sample_id=..., keyvalues={"lane": "3"})`, or `Asset.store(path, keyvalues={"asset": "data", "lane": "3"})` for a kind no class describes. Passing an undeclared name as a keyword (`lane="3"`) raises, so a typo never becomes a key. Neither needs the storage client.
 
-**Serialization.** `str` fields pass through unchanged; everything else round-trips through JSON (`True` → `"true"`, `12` → `"12"`, a list → a JSON array).
+**Serialization.** Values must match their declared types without coercion, including elements of typed lists. `str` fields pass through unchanged; everything else round-trips through JSON (`True` → `"true"`, `12` → `"12"`, a list → a JSON array).
 
 **The catchall.** A bare `Asset` (no `_asset_key`) carries a free-form `keyvalues` dict, for kinds of file no class describes yet. When a matching subclass is later defined, those records type-promote on the next query.
 

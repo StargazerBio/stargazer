@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Self, get_type_hints
 
 from flyte.io import File
+from pydantic import TypeAdapter, ValidationError
 
 from stargazer.config import logger
 
@@ -40,6 +41,14 @@ def _as_file(value: Any) -> File | None:
         return value
     location = str(value)
     return File(path=location, name=location.rstrip("/").rsplit("/", 1)[-1])
+
+
+def _validate_field(name: str, value: Any, hint: Any) -> Any:
+    """Validate a metadata value without coercing it into a different type."""
+    try:
+        return TypeAdapter(hint).validate_python(value, strict=True)
+    except ValidationError as exc:
+        raise ValueError(f"{name} takes {hint}, got {value!r}") from exc
 
 
 @dataclass
@@ -125,7 +134,8 @@ class Asset:
         Asset.
 
         Raises:
-            ValueError: when a typed asset's ``keyvalues`` holds ``asset``
+            ValueError: when a field's value doesn't match its annotation, or
+                a typed asset's ``keyvalues`` holds ``asset``
                 or one of its declared fields, which are set as attributes
         """
         if not self._asset_key:
@@ -141,6 +151,7 @@ class Asset:
         result: dict[str, str] = {"asset": self._asset_key}
         for name in declared:
             val = getattr(self, name)
+            _validate_field(name, val, hints[name])
             result[name] = val if hints.get(name) is str else json.dumps(val)
         result.update(self.keyvalues)
         return result
@@ -151,7 +162,8 @@ class Asset:
     ) -> Asset:
         """Reconstruct from a storage keyvalues dict.
 
-        str fields are assigned directly; all other types are deserialized
+        Values must match their annotated types without coercion. String
+        fields are assigned directly; all other types are deserialized
         with json.loads (raising ``json.JSONDecodeError``, naming the field
         and its type, on values that don't parse — callers that must tolerate
         malformed records catch it, see ``specialize()``). On a typed class, every key that isn't
@@ -168,10 +180,10 @@ class Asset:
                 continue
             hint = hints.get(name)
             if hint is str:
-                kwargs[name] = value
+                kwargs[name] = _validate_field(name, value, hint)
                 continue
             try:
-                kwargs[name] = json.loads(value)
+                kwargs[name] = _validate_field(name, json.loads(value), hint)
             except json.JSONDecodeError as exc:
                 type_name = getattr(hint, "__name__", hint)
                 raise json.JSONDecodeError(

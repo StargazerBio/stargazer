@@ -4,9 +4,10 @@ Tests for variant_recalibrator and apply_vqsr, each in its own pod.
 
 import shutil
 from collections import Counter
+from pathlib import Path
 
 import pytest
-from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR
+from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR, FakePublicTier
 
 import stargazer.utils.storage as _storage
 from stargazer.assets import KnownSites, Reference, Variants
@@ -41,12 +42,34 @@ async def test_apply_vqsr_uses_a_model_built_in_another_pod(
         vcf=vcf, ref=ref, resources=[mills], mode="INDEL"
     )
 
+    # Only the model's publisher supplies its public companions. A different
+    # owner's more recent tranche must not replace it.
+    [tranche] = await isolated_storage.index.query({"asset": "vqsr_tranches"})
+    public = FakePublicTier(tmp_path / "gateway")
+    metadata = tranche["keyvalues"]
+    public.add(
+        tranche["name"], b"not a valid tranche", **{**metadata, "_owner": "outsider"}
+    )
+    public.add(
+        tranche["name"],
+        Path(tranche["uri"]).read_bytes(),
+        **{**metadata, "_owner": "publisher"},
+    )
+    public.add(
+        model.path.name,
+        Path(model.path.path).read_bytes(),
+        **{**model.to_keyvalues(), "_owner": "publisher"},
+    )
+    await isolated_storage.index.delete(tranche["cid"])
+
     # The second pod shares only the store and the index with the first.
     shutil.rmtree(isolated_storage.local_dir)
     second_pod = StorageClient(
         local_dir=tmp_path / "second_pod",
         store_root=isolated_storage.store_root,
         index=isolated_storage.index,
+        public=public,
+        gateway=str(tmp_path / "gateway"),
     )
     monkeypatch.setattr(_storage, "get_client", lambda: second_pod)
 

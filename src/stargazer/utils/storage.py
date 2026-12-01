@@ -64,15 +64,31 @@ def _owner() -> str:
     return owner
 
 
-def _materialize(src: Path, dest: Path) -> None:
-    """Place `src` at `dest`, hardlinking when possible; keep an existing `dest`."""
-    if dest.exists() or src.resolve() == dest.resolve():
+def _materialize(
+    src: Path, dest: Path, *, copy: bool = False, replace: bool = False
+) -> None:
+    """Atomically place `src` at `dest`, keeping an existing destination unless `replace` is set.
+
+    Copy caller-owned sources; only cache-to-cache companion links share
+    an inode. Separate temporary files let concurrent writers finish safely.
+    """
+    if src.resolve() == dest.resolve() or (dest.exists() and not replace):
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as pending:
+        part = Path(pending.name)
     try:
-        os.link(src, dest)
-    except OSError:
-        shutil.copy2(src, dest)
+        if copy:
+            shutil.copy2(src, part)
+        else:
+            part.unlink()
+            try:
+                os.link(src, part)
+            except OSError:
+                shutil.copy2(src, part)
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def _makedirs(uri: str) -> None:
@@ -146,9 +162,15 @@ class StorageClient:
         self.publisher = publisher
         self.gateway = (gateway or os.environ["PINATA_GATEWAY"]).rstrip("/")
 
-    def _cache_path(self, cid: str, name: str) -> Path:
+    def cache_path(self, cid: str, name: str) -> Path:
         """Where a file lives in the local cache."""
-        return self.local_dir / cid / name
+        for value in (cid, name):
+            if not value or value in (".", "..") or "/" in value or "\\" in value:
+                raise ValueError(f"Expected one path component, got {value!r}")
+        target = self.local_dir / cid / name
+        if not target.resolve().is_relative_to(self.local_dir.resolve()):
+            raise ValueError(f"Cache path component escapes the cache: {name!r}")
+        return target
 
     def gateway_uri(self, cid: str) -> str:
         """Where the public IPFS gateway serves `cid`."""
@@ -185,7 +207,9 @@ class StorageClient:
                 await asyncio.to_thread(_makedirs, uri.rsplit("/", 1)[0])
                 await flyte.storage.put(str(path), uri)
         await self._index_as(asset, cid, uri, name)
-        _materialize(path, self._cache_path(cid, name))
+        await asyncio.to_thread(
+            _materialize, path, self.cache_path(cid, name), copy=True
+        )
 
     async def _index_as(self, asset: Asset, cid: str, uri: str, name: str) -> None:
         """Write `asset`'s row, stamped with `_owner`, and point it at `uri`."""
@@ -260,27 +284,30 @@ class StorageClient:
             return local
 
         name = asset.path.name or source.rstrip("/").rsplit("/", 1)[-1]
-        own = self._cache_path(asset.cid, name)
+        own = self.cache_path(asset.cid, name)
         if not own.exists():
             if Path(source).exists():
-                _materialize(Path(source), own)
+                await asyncio.to_thread(_materialize, Path(source), own, copy=True)
             else:
                 own.parent.mkdir(parents=True, exist_ok=True)
-                part = own.with_name(own.name + ".part")
-                if source.startswith(("http://", "https://")):
-                    await _fetch_http(source, part)
-                else:
-                    await flyte.storage.get(source, str(part))
-                part.rename(own)
+                with tempfile.NamedTemporaryFile(
+                    dir=own.parent, delete=False
+                ) as pending:
+                    part = Path(pending.name)
+                try:
+                    if source.startswith(("http://", "https://")):
+                        await _fetch_http(source, part)
+                    else:
+                        await flyte.storage.get(source, str(part))
+                    part.replace(own)
+                finally:
+                    part.unlink(missing_ok=True)
         if directory is None:
             return own
         target = Path(directory) / name
-        # The directory is named for another asset's CID, so a file already
-        # at `target` may be a different companion of the same name, linked
-        # by an earlier fetch.
-        if target.exists() and not target.samefile(own):
-            target.unlink(missing_ok=True)
-        _materialize(own, target)
+        # A companion's name can now point at a newer CID. Replace its link
+        # atomically so concurrent fetches never observe an unlinked target.
+        await asyncio.to_thread(_materialize, own, target, replace=True)
         return target
 
     async def query(self, filters: dict) -> list[dict]:

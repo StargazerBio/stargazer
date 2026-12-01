@@ -13,6 +13,10 @@
 
 ::: stargazer.config
 
+## Execution
+
+::: stargazer.execution
+
 ## Images
 
 ::: stargazer.images

@@ -66,7 +66,7 @@ Tasks and workflows are not registered as individual MCP tools. The client disco
 
 ## Type Serialization
 
-MCP tools accept and return JSON. Asset dataclasses serialize via `to_dict()`. Task outputs are marshalled through `marshal_output` — single outputs are returned directly, multi-output tasks return `{"o0": ..., "o1": ...}`.
+MCP tools accept and return JSON. Asset dataclasses serialize via `to_dict()`. Execution awaits Flyte without blocking other requests and restores remote outputs to their declared Python types. Task outputs are marshalled through `marshal_output` — single outputs are returned directly, multi-output tasks return `{"o0": ..., "o1": ...}`.
 
 ## Error Handling
 

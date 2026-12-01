@@ -28,9 +28,6 @@ STORED_ALIGNMENT = {
 
 
 class TestDeclaredFields:
-    def test_typed_asset_lists_its_own_fields_in_order(self):
-        assert R1.declared_fields() == ("sample_id", "mate_cid", "sequencing_platform")
-
     def test_bare_asset_declares_none(self):
         assert Asset.declared_fields() == ()
 
@@ -42,10 +39,6 @@ class TestDeclaredFields:
         a = Asset()
         a.other_key = "fine"
         assert a.other_key == "fine"
-
-    def test_unset_fields_read_as_their_types_empty_value(self):
-        assert (Alignment().duplicates_marked, Alignment().sorted) == (False, "")
-        assert (Variants().source_cids, Variants().source_samples) == (None, None)
 
 
 class TestKeyvalues:

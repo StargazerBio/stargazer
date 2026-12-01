@@ -2,7 +2,7 @@
 
 Stargazer does not ship a custom terminal UI. CLI users connect to the MCP server via Claude Code or OpenCode.
 
-The MCP server (`stargazer`) is the single interface between any frontend and the Python backend. Building a custom TUI would duplicate what battle-tested tools already provide — streaming, tool call rendering, input handling — with no domain-specific value.
+The MCP server (`stargazer`) connects agent clients to the Python backend. Notebooks and SDK clients also call tasks and workflows directly. Building a custom TUI would duplicate what battle-tested tools already provide — streaming, tool call rendering, input handling — with no domain-specific value.
 
 ## Supported Clients
 

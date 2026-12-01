@@ -88,9 +88,7 @@ def init_flyte_context():
     # one-platform push into an index; an arm64 node finds no arm64 entry in
     # it and refuses the pull. A plain image pulls and runs under emulation.
     os.environ.setdefault("FLYTE_DOCKER_BUILD_EXTRA_ARGS", "--provenance=false")
-    flyte.init_from_config(
-        PROJECT_ROOT / ".flyte" / "config.yaml", root_dir=PROJECT_ROOT
-    )
+    flyte.init_from_config(root_dir=PROJECT_ROOT)
     with port_forward("flyte", "svc/rustfs-svc", 9000, 9000):
         yield
 

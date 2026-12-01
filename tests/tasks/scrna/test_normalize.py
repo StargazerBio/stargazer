@@ -23,4 +23,7 @@ async def test_normalize_layers(scrna_input):
     ad = sc.read_h5ad(await result.fetch())
     raw = sc.read_h5ad(SCRNA_FIXTURES_DIR / "qc_filtered.h5ad")
     np.testing.assert_array_equal(_dense(ad.layers["counts"]), _dense(raw.X))
-    assert float(ad.X.min()) >= 0.0
+    counts = _dense(raw.X)
+    totals = counts.sum(axis=1)
+    expected = np.log1p(counts * (np.median(totals[totals > 0]) / totals)[:, None])
+    np.testing.assert_allclose(_dense(ad.X), expected, rtol=1e-5, atol=1e-6)

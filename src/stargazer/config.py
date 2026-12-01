@@ -72,11 +72,14 @@ _EXPLICIT_STORAGE = {k: os.environ[k] for k in _STORAGE_KEYS if os.environ.get(k
 for _key, _default in _LOCAL_STORAGE.items():
     os.environ.setdefault(_key, _default)
 
-_log_dir = Path.home() / ".stargazer" / "logs"
-_log_dir.mkdir(parents=True, exist_ok=True)
-logger.remove()
-logger.add(_log_dir / "stargazer.log", rotation="10 MB", retention=5)
-logger.add(sys.stderr, level="INFO")
+
+def configure_logging() -> None:
+    """Configure Stargazer's CLI logging explicitly, preserving host apps on import."""
+    _log_dir = Path.home() / ".stargazer" / "logs"
+    _log_dir.mkdir(parents=True, exist_ok=True)
+    logger.remove()
+    logger.add(_log_dir / "stargazer.log", rotation="10 MB", retention=5)
+    logger.add(sys.stderr, level="INFO")
 
 
 def _stargazer_env_vars() -> dict[str, str]:
