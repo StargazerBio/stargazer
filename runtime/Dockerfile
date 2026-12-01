@@ -108,8 +108,8 @@ RUN PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked \
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
 COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/opencode.jsonc
-# Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN, but without this it still
-# runs its first-time setup (theme picker) in every new pod's terminal.
+# Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN. Its user config skips
+# first-time setup and connects terminal sessions to the local MCP server.
 COPY --chown=flyte:flyte runtime/claude.json /home/flyte/.claude.json
 COPY --chown=flyte:flyte runtime/pi-mcp.json /home/flyte/.pi/agent/mcp.json
 RUN mkdir -p /home/flyte/.stargazer \
