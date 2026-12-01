@@ -1,6 +1,6 @@
 ---
 title: dashboard-idle-setting
-status: doing
+status: review
 priority: normal
 created: 2026-11-29
 pr: 72
@@ -43,7 +43,7 @@ reach the live app and survive the next redeploy.
 - [x] `docs/architecture/app.md`: the Settings paragraph says the dashboard's
       own idle time is a setting, applied to the live app and kept across
       redeploys.
-- [ ] Verify on Union as the test account: save 45 minutes from Settings; the
+- [x] Verify on Union as the test account: save 45 minutes from Settings; the
       app's spec reads a 45 min scaledown; redeploy the dashboard
       (`stargazer-users upgrade` for that project, or `deploy_dashboard`);
       the spec still reads 45 min and the modal still shows 45. Check that the
@@ -55,12 +55,12 @@ reach the live app and survive the next redeploy.
 
 ## Verification evidence
 
-Draft infra PR: https://github.com/StargazerBio/infra/pull/72, commits `61b182a` and `396a4fd`.
+Infra PR: https://github.com/StargazerBio/infra/pull/72, commits `61b182a` and `396a4fd`.
 
 - The control is capped at 60 minutes by user request (2026-12-01). All 492 Python tests passed with that scope; the final deploy test rerun passed all 26 tests. Ruff lint, formatting and diff checks pass.
 - Devbox: modal rendered the dashboard field; a 45-minute save reached the live app (2700 seconds), and both the live period and saved modal value remained after redeploy. A 90-minute apply is rejected by the devbox's Knative admission webhook (window max 1 hour), and stores nothing. A pod-retention annotation probe was ignored by the devbox backend; redeploy removed that temporary probe.
 - Union `u-pryce`: the admin API accepted 90 minutes, and a redeploy preserved 5400 seconds with the app active (revision 2811). The timeout was reset to 60 minutes afterwards so the next browser save of 90 exercises the pod's update permission. Live test runs: `[]`.
 - Final-range devbox check: served input has max=60; submitting 61 with a save interval returns 400 without storing either; saving 60 applies 3600 seconds. Test timeout restored to 60. The 5–60 minute branch is redeployed to the Union test dashboard too.
-- Pending: Union browser save/reload/redeploy check as the test account. The in-app browser is at GitHub sign-in; it has no existing signed-in session, and native browser access is unavailable. PR remains draft until this check passes.
+- Union browser check passed as the owner: saved 45 minutes from Settings and saw the success message; live period became 2700 seconds (revision 2839). The open page remained usable and reloaded successfully. Redeploy preserved 2700 seconds with the app active (revision 2848); the browser loaded final version `2026.11.30-396a4fd` and Settings still showed 45. Notebook settings stayed at save interval 5 seconds and idle time 30 minutes. Teardown stopped no apps and live runs were `[]`; the dashboard stays available. PR is ready for review.
 
 Related: [[board]], [[dashboard-settings]], [[notebook-scaledown-setting]]
