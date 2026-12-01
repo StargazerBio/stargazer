@@ -158,4 +158,184 @@ Use bash -c for the container driver: a login shell resets the image PATH
 and selects Python without the runtime dependencies. The live Union mount
 and newly built release image have not been exercised by this reproduction.
 
+
+## Verification recipe: terminal tools and agent state audit
+
+Audit on 2026-12-01 found two further gaps. Terminal Claude had no MCP
+registration, since only the optional panel bridge injected it. Claude's
+root ~/.claude.json also remained outside the persisted agent directories,
+so its configuration reset when the container was replaced.
+
+### Sub-features
+
+- A1: Terminal Claude discovers the local Stargazer MCP registration and
+  includes its tools in a model request.
+- A2: Claude root configuration survives container replacement.
+- A3: Claude and Pi conversations, saved settings and synthetic Pi login
+  data survive replacement; missing image defaults are restored without
+  nesting agent directories or overwriting saved settings.
+
+### How to get to it (user POV)
+
+Start Claude or Pi in the notebook terminal. Stargazer tools are available
+without the Agents tab. Reopen a notebook after its pod stops and continue
+the previous conversation with the saved configuration.
+
+### Driving it
+
+Use the existing instruction probe above as /tmp/sg-agent-context-probe.py.
+For the MCP audit, set SG_AUDIT_MCP=1 and add an assertion after serializing
+the Claude model requests that mcp__stargazer__list_tasks is present.
+Save the following as /tmp/sg-runtime-audit.py. It starts the real image's
+Stargazer MCP server with isolated stores and uses the actual Claude CLI.
+The provider is synthetic and Docker networking stays disabled.
+
+```python
+import json,os,subprocess,time,urllib.request
+from pathlib import Path
+root=Path('/tmp/sg-audit');root.mkdir()
+env={**os.environ,'STARGAZER_LOCAL':str(root/'local'),'STARGAZER_STORE_ROOT':str(root/'store'),'STARGAZER_INDEX_URL':str(root/'index.db'),'PINATA_JWT':''}
+log=(root/'mcp.log').open('w+')
+mcp_server=subprocess.Popen(['/opt/mcp/bin/stargazer','--http'],env=env,stdout=log,stderr=log)
+try:
+ for _ in range(100):
+  if mcp_server.poll() is not None:
+   log.seek(0);raise RuntimeError(log.read())
+  try:
+   urllib.request.urlopen('http://127.0.0.1:8000/mcp',timeout=.2)
+  except urllib.error.HTTPError:break
+  except OSError:time.sleep(.1)
+ else:raise RuntimeError('MCP server did not start')
+ result=subprocess.run(['claude','mcp','list'],capture_output=True,text=True,timeout=25)
+ print(result.stdout,flush=True)
+ assert result.returncode==0,(result.stdout,result.stderr)
+ assert 'stargazer:' in result.stdout and 'Connected' in result.stdout,'Claude did not discover/connect its shipped MCP config'
+ print('PASS: terminal Claude discovers and connects to the real local Stargazer MCP server',flush=True)
+ # Repeat the mounted instructions / actual model-request verification while
+ # the real local Stargazer MCP server is available.
+ exec(compile(Path('/instructions-probe.py').read_text(),'/instructions-probe.py','exec'))
+finally:
+ mcp_server.terminate()
+ try:mcp_server.wait(timeout=5)
+ except subprocess.TimeoutExpired:mcp_server.kill();mcp_server.wait()
+ log.close()
+
+```
+
+```sh
+docker run --rm --network none --platform linux/arm64 --entrypoint bash \
+  -e SG_AUDIT_MCP=1 \
+  -v "$PWD/runtime:/updated:ro" \
+  -v "$PWD/runtime/proxy.py:/usr/local/lib/sg_proxy.py:ro" \
+  -v "$PWD/runtime/notebook_agent.md:/workspace/AGENTS.md:ro" \
+  -v /tmp/sg-agent-context-probe.py:/instructions-probe.py:ro \
+  -v /tmp/sg-runtime-audit.py:/audit.py:ro \
+  stargazer:build-cache-probe -c \
+  'cp /updated/claude.json "$HOME/.claude.json"; python /audit.py'
+```
+
+Save the state probe below as /tmp/sg-state-root-audit.py. Run it first with
+argument first, then second, in separate disposable containers sharing a
+scratch directory mounted at /uvol/mnt. Mount runtime at /updated, proxy.py
+at /usr/local/lib/sg_proxy.py and notebook_agent.md at /workspace/AGENTS.md as
+above. Each container first copies /updated/claude.json to ~/.claude.json,
+matching a freshly created image's defaults; the launch hook must restore
+the saved configuration. Both runs must exit 0. Against a4d1a8c's launcher
+the second run fails because the saved Claude root preference is gone.
+
+```python
+import json,os,subprocess,sys,threading
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+phase=sys.argv[1]
+volume=Path('/uvol/mnt'); notebook=Path('/workspace/state-probe');notebook.symlink_to(volume,target_is_directory=True)
+file=notebook/'probe.py'
+if phase=='first':
+ file.write_text('import marimo\napp = marimo.App()\n')
+ (volume/'.claude').mkdir();(volume/'.claude/settings.json').write_text('{"auditSavedPreference":"heron"}')
+ (volume/'.pi/agent').mkdir(parents=True);(volume/'.pi/agent/settings.json').write_text('{"theme":"dark"}')
+ (volume/'.pi/agent/auth.json').write_text('{"audit":"synthetic-not-a-credential"}')
+root=Path('/tmp/sg-state-driver');root.mkdir();bindir=root/'bin';bindir.mkdir()
+marimo=bindir/'marimo';marimo.write_text('#!/bin/bash\ntest -f AGENTS.md && test -f CLAUDE.md\n');marimo.chmod(0o755)
+env={**os.environ,'SG_NOTEBOOK_MANIFEST':'probe','PATH':str(bindir)+':'+os.environ['PATH']}
+shell='MODE=edit; NOTEBOOK_PATH="$1/probe.py"; WORKDIR="$1"; WATCH=(); source <(sed -n "/^start_marimo() {/,/^}/p" /updated/launch-notebook.sh); start_marimo'
+subprocess.run(['bash','-eu','-c',shell,'probe',str(notebook)],env=env,check=True)
+if phase=='second':
+ assert json.loads((Path.home()/'.claude.json').read_text()).get('auditSavedRootPreference')=='heron','Claude root config lost across container replacement'
+assert (Path.home()/'.claude').resolve()==volume/'.claude'
+assert (Path.home()/'.pi').resolve()==volume/'.pi'
+assert (volume/'.claude/settings.json').read_text()=='{"auditSavedPreference":"heron"}'
+assert (volume/'.pi/agent/auth.json').read_text()=='{"audit":"synthetic-not-a-credential"}'
+assert json.loads((volume/'.pi/agent/mcp.json').read_text())['mcpServers']['stargazer']['url']=='http://127.0.0.1:8000/mcp'
+assert not (volume/'.pi/.pi').exists() and not (volume/'.claude/.claude').exists()
+if phase=='first':
+ config_path=Path.home()/'.claude.json'
+ config=json.loads(config_path.read_text());config['auditSavedRootPreference']='heron';config_path.write_text(json.dumps(config))
+print('PASS '+phase+': agent homes and saved settings preserved; missing Pi MCP default seeded without nesting',flush=True)
+node='''import {SessionManager} from '/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js';
+import fs from 'node:fs';
+const meta='/uvol/mnt/pi-audit-id';
+if(process.argv[1]==='first'){
+ const s=SessionManager.create(process.cwd());
+ s.appendMessage({role:'assistant',content:[{type:'text',text:'audit-heron'}],api:'openai-completions',provider:'audit',model:'audit',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()});
+ fs.writeFileSync(meta,s.getSessionId());
+}else{
+ const s=SessionManager.continueRecent(process.cwd());
+ if(s.getSessionId()!==fs.readFileSync(meta,'utf8'))throw new Error('Pi lost the previous session');
+}
+console.log('PASS: Pi real session manager '+process.argv[1]);'''
+subprocess.run(['node','--input-type=module','-e',node,phase],cwd=notebook,check=True)
+requests=[]
+class Provider(BaseHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def do_POST(self):
+  data=json.loads(self.rfile.read(int(self.headers['Content-Length'])));requests.append(data)
+  body=json.dumps({'id':'msg_state_probe','type':'message','role':'assistant','model':'claude-sonnet-4-6','content':[{'type':'text','text':'AUDIT_HERON'}],'stop_reason':'end_turn','stop_sequence':None,'usage':{'input_tokens':100,'output_tokens':5}}).encode()
+  self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+provider=ThreadingHTTPServer(('127.0.0.1',19099),Provider);threading.Thread(target=provider.serve_forever,daemon=True).start()
+try:
+ env={**os.environ,'ANTHROPIC_API_KEY':'synthetic-probe-key','ANTHROPIC_BASE_URL':'http://127.0.0.1:19099','CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1','DISABLE_AUTOUPDATER':'1'}
+ args=['claude','--print','--model','claude-sonnet-4-6','--tools','','--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--output-format','json']
+ if phase=='second':args.append('--continue')
+ args.append('Remember AUDIT_HERON' if phase=='first' else 'What did we discuss?')
+ r=subprocess.run(args,cwd=notebook,env=env,capture_output=True,text=True,timeout=45)
+ assert r.returncode==0,(r.stdout,r.stderr)
+ result=json.loads(r.stdout)
+ if phase=='first':(volume/'claude-audit-id').write_text(result['session_id'])
+ else:
+  assert result['session_id']==(volume/'claude-audit-id').read_text(),'Claude lost the previous session'
+  assert 'AUDIT_HERON' in json.dumps(requests),'Claude model request lost prior conversation'
+ print('PASS '+phase+': real Claude session persists across container replacement',flush=True)
+finally:provider.shutdown();provider.server_close()
+
+```
+
+### Evidence
+
+Before the MCP fix, the real Claude CLI reported no configured MCP servers.
+Afterward it connected to the real local Stargazer server and its model
+request included mcp__stargazer__list_tasks. The real instruction-loading
+checks for both agents continued to pass.
+
+Before the root-config fix, the second container lost the saved preference,
+even after its launch hook ran. After the fix both containers passed.
+Pi's real SessionManager continued the same session; real Claude --continue
+retained its session ID and sent the previous conversation to the synthetic
+provider. Existing .claude/settings.json and .pi/agent/auth.json fixtures
+were unchanged, and missing Pi MCP defaults were seeded without nesting.
+
+Marimo's home config loaded successfully with follow_symlink retained; its
+absolute home lookup is unaffected by the broker symlink. No additional
+missing configuration was found in the reviewed startup paths.
+
+### Gotchas
+
+Do not bind-mount ~/.claude.json itself in the state probe: real startup
+replaces it with a symlink into the notebook volume. Copy the source config
+to the container's home before starting, as the image does. These are local
+Linux startup tests with source overlays, not a live Union broker validation.
+No running user notebook was changed or restarted.
+Both follow-up commits passed repository checks: a4d1a8c registers terminal
+Claude MCP, and 2015430 persists its root configuration.
+
 Related: [[board]], [[pi-notebooks]]
