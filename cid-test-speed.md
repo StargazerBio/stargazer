@@ -1,6 +1,6 @@
 ---
 title: cid-test-speed
-status: later
+status: doing
 priority: low
 created: 2026-11-01
 ---
