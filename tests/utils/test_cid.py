@@ -36,12 +36,9 @@ def _streamed(path, piece: int) -> str:
 @pytest.fixture(scope="module")
 def past_one_node(tmp_path_factory):
     """A file of ONE_PAST_A_NODE deterministic, incompressible bytes."""
-    blocks = -(-ONE_PAST_A_NODE // 32)
-    data = b"".join(
-        hashlib.sha256(i.to_bytes(8, "big")).digest() for i in range(blocks)
-    )
+    data = hashlib.shake_256(b"stargazer-cid-test").digest(ONE_PAST_A_NODE)
     path = tmp_path_factory.mktemp("cid") / "past_one_node.bin"
-    path.write_bytes(data[:ONE_PAST_A_NODE])
+    path.write_bytes(data)
     return path
 
 
@@ -83,7 +80,7 @@ def test_two_levels_when_chunks_overflow_one_node(past_one_node):
     """175 chunks need a second level: two nodes under a root (kubo agrees)."""
     assert (
         compute_cid(past_one_node)
-        == "bafybeibwfjx4gjco2cvbbqlhbtazzttn73bsxnan2t4zmxrjmolwknbe7y"
+        == "bafybeibtw2zqntgcysnd2xy2gcxwp6wcxsikihus6d5enowoy7bwkau3qm"
     )
 
 
@@ -94,7 +91,7 @@ def test_three_levels(past_one_node, monkeypatch):
     monkeypatch.setattr(cid_module, "CHUNK_BYTES", 1024)
     assert (
         compute_cid(past_one_node)
-        == "bafybeig6kus6wi5thzxnl2qb3fjfkmozg5yxdyfgq2u6p2lwed36onhlgm"
+        == "bafybeihxbazkhrhhnn4fhgaaqr3avdxc4k7i7uvfxio4fbu224xwlb5fiy"
     )
 
 
