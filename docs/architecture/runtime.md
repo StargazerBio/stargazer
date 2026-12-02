@@ -17,6 +17,8 @@ For what the notebooks themselves are, see [Notebooks](notebook.md). The launch,
 - **Pi**, pinned, in the notebook terminal. Its user configuration connects to the pod’s MCP server with an hour per request. It inherits provider variables declared by the notebook. Pi’s configuration and saved logins are per notebook, with no synchronization across notebooks.
 - **The [MCP server](mcp-server.md)** in a venv of its own, built from the lock and installed from `/stargazer`, for the agents in the panel.
 
+**Release images build on native runners.** AMD64 and ARM64 build in parallel, with separate build caches, then publish together under one release tag. Dependency layers use package manifests, locks and notebook dependency headers; the full SDK source and release version are added afterward, so code edits and version bumps reuse installed third-party packages and warmed caches.
+
 ### Where a notebook's packages come from
 
 A notebook's header is the only thing that says what it runs on. When it opens, its environment is built from that header, and each package comes from the nearest of three places:
