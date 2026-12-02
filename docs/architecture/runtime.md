@@ -26,7 +26,7 @@ untouched. Seeded files live with the notebook and are saved with its edits.
 - **Pi**, pinned, in the notebook terminal. Its user configuration connects to the pod’s MCP server with an hour per request. It inherits provider variables declared by the notebook. Pi’s configuration and saved logins are per notebook, with no synchronization across notebooks.
 - **The [MCP server](mcp-server.md)** in a venv of its own, built from the lock and installed from `/stargazer`, for terminal clients and the optional panel bridge.
 
-**Release images build on native runners.** AMD64 and ARM64 build in parallel, with separate build caches, then publish together under one release tag. Dependency layers use package manifests, locks and notebook dependency headers; the full SDK source and release version are added afterward, so code edits and version bumps reuse installed third-party packages and warmed caches.
+**Release images build on native runners.** AMD64 and ARM64 build in parallel, with separate build caches, then publish together under one release tag. Separate Docker stages build the runtime environment, SDK environment and agent tools from the release’s real manifests and source. Locked SDK dependencies install before its source is copied, so source edits reuse that dependency layer. Notebook caches are warmed from the complete SDK, then agent tools and runtime files are added. BuildKit caches package downloads when installation layers rebuild.
 
 ### Where a notebook's packages come from
 
