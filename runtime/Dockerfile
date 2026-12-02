@@ -16,15 +16,7 @@ RUN npm install -g --omit=dev @agentclientprotocol/claude-agent-acp@0.99.1 \
 
 FROM ghcr.io/prefix-dev/pixi:0.83.0 AS pixi
 
-# BuildKit compares these generated files by content. Source edits and release
-# versions therefore don't invalidate the dependency layers in the final stage.
-FROM python:3.14-slim-bookworm AS dependencies
-COPY pyproject.toml pixi.lock /input/
-COPY src/ /input/src/
-COPY runtime/build_dependencies.py /build_dependencies.py
-RUN python /build_dependencies.py /input /build
-
-FROM python:3.14-slim-bookworm
+FROM python:3.14-slim-bookworm AS base
 
 RUN apt-get update \
     && apt-get install -y build-essential ca-certificates curl git \
@@ -43,58 +35,33 @@ COPY --from=pixi /usr/local/bin/pixi /usr/local/bin/
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
     && install -m 755 /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
 
-# `claude` on PATH, for `/login` in marimo's terminal, is the binary the agent
-# runs, so the two are one version; the pin only holds with auto-update off.
-COPY --from=agent /usr/local/bin/node /usr/local/bin/
-COPY --from=agent /usr/local/lib/node_modules/@agentclientprotocol \
-    /usr/local/lib/node_modules/@agentclientprotocol
-COPY --from=agent /usr/local/lib/node_modules/@earendil-works \
-    /usr/local/lib/node_modules/@earendil-works
-COPY --from=agent /usr/local/lib/node_modules/opencode-ai/bin/opencode.exe \
-    /usr/local/bin/opencode
-RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
-    && ln -s "$ACP/dist/index.js" /usr/local/bin/claude-agent-acp \
-    && ln -s "$(ls -d "$ACP"/node_modules/@anthropic-ai/claude-agent-sdk-linux-* \
-        | grep -v musl)/claude" /usr/local/bin/claude \
-    && claude --version && claude-agent-acp --help >/dev/null \
-    && opencode --version \
-    && ln -s /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /usr/local/bin/pi \
-    && pi --version
+# Install the server environment independently of SDK source and agent tools.
+# The real manifest is the only dependency input; uv reads its runtime group.
+FROM base AS runtime-env
+COPY pyproject.toml /tmp/runtime/pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/uv \
+    python -m venv /opt/venv \
+    && uv pip install --python /opt/venv/bin/python \
+        --group /tmp/runtime/pyproject.toml:runtime marimo==0.25.1 \
+        "pydantic-ai-slim[openai,anthropic]>=1.107,<3"
 
-# The runtime's venv: the proxy's packages from the project's `runtime` group,
-# `flyte` among them (hosted pods start under it, and the proxy stores
-# notebooks with it), and the launcher marimo, pinned: a notebook's header
-# lists `marimo` unpinned, and `--sandbox` layers this version over every
-# kernel's venv. pydantic-ai-slim is what marimo's AI chat and completions run
-# on in the server, with the OpenAI and Anthropic providers; marimo only
-# brings it in its `recommended` extra. The range is that extra's for this
-# marimo (plus the Anthropic provider), so the two move together. The
-# SDK isn't installed here: each notebook's environment installs it from
-# /stargazer.
-COPY --from=dependencies /build/runtime.txt /tmp/runtime.txt
-RUN python -m venv /opt/venv \
-    && uv pip install --no-cache --python /opt/venv/bin/python \
-        -r /tmp/runtime.txt marimo==0.25.1 \
-        "pydantic-ai-slim[openai,anthropic]>=1.107,<3" \
-    && rm /tmp/runtime.txt
-
-# Only dependency metadata is needed to install third-party packages. The
-# release's complete source and manifest replace these after cache warming.
-COPY --from=dependencies /build/pyproject.toml /build/pixi.lock /stargazer/
-COPY --from=dependencies /build/src/ /stargazer/src/
-RUN touch /stargazer/README.md
-
-# The `stargazer` MCP server for the agent panel, which the launch script
-# starts: pixi.lock's `mcp` environment, the SDK with the `mcp` extra, at the
-# versions development runs, so it submits runs with the `flyte` the task
-# images run. The runtime venv holds no SDK. Editable, so `init_flyte()`
-# bundles a run from /stargazer, as a notebook's does; the chown hands the
-# environment and the egg-info back to the runtime user.
-RUN PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked --skip stargazer-bio \
+# Install locked third-party MCP dependencies before copying SDK source.
+# Both installs use the release's unchanged manifest and lockfile.
+FROM base AS sdk
+COPY --chown=flyte:flyte pyproject.toml pixi.lock README.md .dockerignore /stargazer/
+RUN --mount=type=cache,target=/tmp/pixi-cache \
+    PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked --skip stargazer-bio \
+        --manifest-path /stargazer/pyproject.toml --environment mcp
+COPY --chown=flyte:flyte src/ /stargazer/src/
+RUN --mount=type=cache,target=/tmp/pixi-cache \
+    PIXI_CACHE_DIR=/tmp/pixi-cache pixi install --locked \
         --manifest-path /stargazer/pyproject.toml --environment mcp \
-    && rm -rf /tmp/pixi-cache \
     && ln -s /stargazer/.pixi/envs/mcp /opt/mcp \
+    && rm -rf /stargazer/build \
     && chown -R flyte:flyte /stargazer
+
+FROM sdk AS final
+COPY --from=runtime-env /opt/venv/ /opt/venv/
 
 # A locale the slim image has: marimo's terminal sets en_US.UTF-8 unless one
 # is set, and bash warns that it doesn't exist. An environment links its
@@ -154,15 +121,40 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
         || exit 1; \
     done
 
+# Exercise a fresh non-editable install from the tree notebooks install. Check
+# every Python file, then import tasks without the editable MCP SDK on sys.path.
+COPY --chown=flyte:flyte runtime/check_package.py /tmp/check_package.py
+RUN env="$(pixi install --script /stargazer/src/stargazer/notebooks/templates/basic.py 2>&1 \
+        | tee /dev/stderr | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" \
+    && [ -n "$env" ] \
+    && "$env/bin/python" /tmp/check_package.py /stargazer \
+    && rm -rf "${env%/envs/*}" /tmp/check_package.py /stargazer/build
+
+USER root
+
+# `claude` on PATH, for `/login` in marimo's terminal, is the binary the agent
+# runs, so the two are one version; the pin only holds with auto-update off.
+COPY --from=agent /usr/local/bin/node /usr/local/bin/
+COPY --from=agent /usr/local/lib/node_modules/@agentclientprotocol \
+    /usr/local/lib/node_modules/@agentclientprotocol
+COPY --from=agent /usr/local/lib/node_modules/@earendil-works \
+    /usr/local/lib/node_modules/@earendil-works
+COPY --from=agent /usr/local/lib/node_modules/opencode-ai/bin/opencode.exe \
+    /usr/local/bin/opencode
+RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
+    && ln -s "$ACP/dist/index.js" /usr/local/bin/claude-agent-acp \
+    && ln -s "$(ls -d "$ACP"/node_modules/@anthropic-ai/claude-agent-sdk-linux-* \
+        | grep -v musl)/claude" /usr/local/bin/claude \
+    && claude --version && claude-agent-acp --help >/dev/null \
+    && opencode --version \
+    && ln -s /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /usr/local/bin/pi \
+    && pi --version
+
 # The proxy is a top-level module: a hosted pod's code bundle unpacks an
 # app/ package into the working directory, which would shadow it.
 COPY runtime/proxy.py /usr/local/lib/sg_proxy.py
 COPY runtime/sockets.html /usr/local/lib/
 COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/
-COPY --chown=flyte:flyte pyproject.toml README.md .dockerignore /stargazer/
-COPY --chown=flyte:flyte src/ /stargazer/src/
-# Install the real editable SDK only after the third-party packages are cached.
-RUN pixi install --locked --manifest-path /stargazer/pyproject.toml --environment mcp
 
 # Each notebook's environment builds the SDK from /stargazer. Its source and
 # build metadata must remain writable by the runtime user.
@@ -178,7 +170,6 @@ COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/ope
 # first-time setup and connects terminal sessions to the local MCP server.
 COPY --chown=flyte:flyte runtime/claude.json /home/flyte/.claude.json
 COPY --chown=flyte:flyte runtime/pi-mcp.json /home/flyte/.pi/agent/mcp.json
-USER root
 RUN mkdir -p /home/flyte/.stargazer /opt/workspace \
     && chown -R flyte:flyte /workspace /home/flyte/.stargazer /home/flyte/.config \
     && cp -r /stargazer/src/stargazer/notebooks /opt/workspace/ \

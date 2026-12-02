@@ -31,3 +31,7 @@ zensical.toml
 .env
 .flyte/
 .pixi/
+
+# Never copy setuptools output into a task image source layer.
+build/
+dist/

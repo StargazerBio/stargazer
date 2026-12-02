@@ -64,6 +64,13 @@ jobs:
       # setuptools builds the wheel and sdist into dist/, in an isolated
       # environment of the build backend's.
       - run: pixi exec --spec python-build --spec "python=3.14.*" -- pyproject-build
+      - uses: astral-sh/setup-uv@v6
+      - name: Verify wheel sources and fresh-install imports
+        run: |
+          uv run --no-project --python 3.14 python runtime/check_package.py . dist/*.whl
+          uv venv --python 3.14 /tmp/sdk-check
+          uv pip install --python /tmp/sdk-check/bin/python dist/*.whl
+          /tmp/sdk-check/bin/python runtime/check_package.py .
       - uses: pypa/gh-action-pypi-publish@release/v1
   image:
     needs: check
