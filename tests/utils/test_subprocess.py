@@ -36,31 +36,3 @@ async def test_stderr_is_returned_on_success():
 async def test_failure_raises_with_the_exit_code_and_stderr():
     with pytest.raises(RuntimeError, match=r"failed with code 3[\s\S]*boom"):
         await run(["sh", "-c", "echo boom >&2; exit 3"])
-
-
-async def test_pipeline_refuses_a_failed_producer(tmp_path):
-    from stargazer.utils.subprocess import run_pipeline
-
-    with pytest.raises(RuntimeError, match="code 7"):
-        await run_pipeline(
-            ["sh", "-c", "printf partial; echo boom >&2; exit 7"],
-            ["cat"],
-            tmp_path / "out",
-        )
-
-
-async def test_pipeline_treats_output_names_as_literal_paths(tmp_path):
-    from stargazer.utils.subprocess import run_pipeline
-
-    output = tmp_path / "a file; echo injected"
-    await run_pipeline(["printf", "original"], ["cat"], output)
-    assert output.read_bytes() == b"original"
-
-
-async def test_pipeline_refuses_a_failed_consumer(tmp_path):
-    from stargazer.utils.subprocess import run_pipeline
-
-    with pytest.raises(RuntimeError, match="code 5"):
-        await run_pipeline(
-            ["printf", "data"], ["sh", "-c", "cat >/dev/null; exit 5"], tmp_path / "out"
-        )

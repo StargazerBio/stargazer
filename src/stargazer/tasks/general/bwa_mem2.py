@@ -4,9 +4,11 @@
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
+import shlex
+from pathlib import Path
+
 from stargazer.assets import R1, R2, AlignerIndex, Alignment, Reference
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.general._alignment import align_reads
 from stargazer.utils import run, temp_dir
 
 BWA_MEM2_INDEX_EXTENSIONS = (".0123", ".amb", ".ann", ".bwt.2bit.64", ".pac")
@@ -78,4 +80,34 @@ async def bwa_mem2_mem(
     Reference:
         https://github.com/bwa-mem2/bwa-mem2
     """
-    return await align_reads("bwa-mem2", ref, r1, r2, read_group)
+    ref_path = await ref.fetch()
+    r1_path = await r1.fetch()
+    r2_path = await r2.fetch() if r2 else None
+    group = {"ID": r1.sample_id, "SM": r1.sample_id}
+    group.update(read_group or {"LB": "lib", "PL": "ILLUMINA"})
+    rg = r"@RG\t" + r"\t".join(f"{k}:{v}" for k, v in group.items())
+    output_dir = temp_dir()
+    # Metadata labels are not filesystem paths.
+    output_bam = output_dir / f"{Path(r1.sample_id).name}_aligned.bam"
+    command = ["bwa-mem2", "mem", "-R", rg, "-t", "4", ref_path, r1_path]
+    if r2_path:
+        command.append(r2_path)
+    await run(
+        [
+            "bash",
+            "-o",
+            "pipefail",
+            "-c",
+            f"{shlex.join(str(arg) for arg in command)} | "
+            f"samtools view -bS - > {shlex.quote(str(output_bam))}",
+        ],
+        cwd=output_dir,
+    )
+    return await Alignment.store(
+        output_bam,
+        sample_id=r1.sample_id,
+        duplicates_marked=False,
+        bqsr_applied=False,
+        reference_cid=ref.cid,
+        source_cid=r1.cid,
+    )
