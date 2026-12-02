@@ -61,3 +61,19 @@ def test_importing_the_root_leaves_marimo_unimported():
     )
 
     assert out.stdout.strip() == "False"
+
+
+def test_importing_sdk_preserves_the_applications_log_handlers():
+    code = """
+from loguru import logger
+logger.remove()
+messages = []
+logger.add(lambda message: messages.append(str(message)), format="{message}")
+import stargazer
+logger.info("application marker")
+print("|".join(message.strip() for message in messages))
+"""
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "application marker"

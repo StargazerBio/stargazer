@@ -1,6 +1,6 @@
 # Notebooks
 
-The marimo notebook is Stargazer's primary user surface. Researchers think in analyses — load data, run a pipeline, look at a plot — and the notebook gives them that while everything underneath stays reproducible: the tasks a notebook calls are the same typed, versioned, image-pinned SDK code that runs in production, and where they run is a config concern, not a code change. The data they read and write is in the [asset graph](../index.md#the-asset-graph), so a notebook names its data by what it is, not where it sits.
+The marimo notebook is Stargazer's primary user surface. Researchers think in analyses — load data, run a pipeline, look at a plot — and the notebook gives them that while everything underneath stays reproducible: the tasks a notebook calls use the same typed SDK code as production, and where they run is a config concern. Cluster tasks use their environment’s image and lock; local tasks use the notebook’s resolved environment ([Where Your Code Runs](../guides/where-your-code-runs.md)). The data they read and write is in the [asset graph](../index.md#the-asset-graph), so a notebook names its data by what it is, not where it sits.
 
 The SDK (`src/stargazer/`) is a first-class surface too: importing tasks and authoring workflows in an IDE is a fully supported way to work. Notebooks are simply the more approachable entry point. The SDK exists so notebooks are trustworthy; notebooks exist so the SDK gets used and grown, since they are where new analyses and tasks are first written.
 

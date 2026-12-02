@@ -6,13 +6,15 @@ Applies VQSR recalibration to a VCF using GATK ApplyVQSR.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
+import stargazer.utils.storage as _storage
 from stargazer.assets import (
     Reference,
     Variants,
     VariantsIndex,
     VQSRModel,
-    assemble,
+    VQSRTranches,
 )
+from stargazer.assets.asset import specialize
 from stargazer.tasks.gatk.env import gatk_env
 from stargazer.utils import run, temp_dir
 
@@ -50,12 +52,20 @@ async def apply_vqsr(
     if mode not in ("SNP", "INDEL"):
         raise ValueError(f"VQSRModel mode must be 'SNP' or 'INDEL', got {mode!r}")
 
-    filter_level = truth_sensitivity_filter_level or _DEFAULT_FILTER_LEVEL[mode]
+    filter_level = (
+        _DEFAULT_FILTER_LEVEL[mode]
+        if truth_sensitivity_filter_level is None
+        else truth_sensitivity_filter_level
+    )
 
     vcf_path = await vcf.fetch()
     ref_path = await ref.fetch()
     model_path = await vqsr_model.fetch()
-    tranches = await assemble(asset="vqsr_tranches", companion_of=vqsr_model.cid)
+    tranches = [
+        specialize(row)
+        for row in await _storage.get_client().companions(vqsr_model.cid)
+        if row["keyvalues"].get("asset") == VQSRTranches._asset_key
+    ]
     if not tranches:
         raise ValueError(f"VQSRModel {vqsr_model.cid} has no stored tranches file")
     tranches_path = await tranches[0].fetch()

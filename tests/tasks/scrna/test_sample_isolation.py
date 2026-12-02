@@ -1,41 +1,26 @@
-"""Tests that concurrent scRNA task runs for different samples keep separate outputs."""
+"""Concurrent reruns of a sample have separate working files."""
 
 import asyncio
 
-import pytest
-
-from stargazer.tasks.scrna.cluster import cluster
-from stargazer.tasks.scrna.find_markers import find_markers
 from stargazer.tasks.scrna.normalize import normalize
-from stargazer.tasks.scrna.qc_filter import qc_filter
-from stargazer.tasks.scrna.reduce_dimensions import reduce_dimensions
-from stargazer.tasks.scrna.select_features import select_features
-
-CASES = [
-    (
-        qc_filter,
-        "synthetic_200x500.h5ad",
-        {"min_genes": 1, "min_cells": 1, "max_pct_mt": 80.0},
-    ),
-    (normalize, "qc_filtered.h5ad", {}),
-    (select_features, "normalized.h5ad", {"n_top_genes": 100}),
-    (reduce_dimensions, "featured.h5ad", {"n_pcs": 10, "n_neighbors": 5}),
-    (cluster, "reduced.h5ad", {"resolution": 0.5}),
-    (find_markers, "clustered.h5ad", {}),
-]
 
 
-@pytest.mark.parametrize(
-    ("task", "fixture", "kwargs"), CASES, ids=[c[0].name.split(".")[-1] for c in CASES]
-)
-async def test_parallel_samples_write_distinct_files(
-    scrna_input, task, fixture, kwargs
-):
-    """Two samples run concurrently each get their own output file."""
-    inputs = [scrna_input(fixture, sample_id) for sample_id in ("sample_a", "sample_b")]
+async def test_parallel_runs_of_the_same_sample_keep_separate_outputs(scrna_input):
+    import numpy as np
+    import scanpy as sc
 
-    a, b = await asyncio.gather(*(task(adata=ad, **kwargs) for ad in inputs))
-
-    assert a.path != b.path
-    assert (await a.fetch()).exists()
-    assert (await b.fetch()).exists()
+    inputs = [
+        scrna_input(name, "same_sample")
+        for name in ("qc_filtered.h5ad", "synthetic_200x500.h5ad")
+    ]
+    a, b = await asyncio.gather(*(normalize(adata=ad) for ad in inputs))
+    assert a.cid != b.cid
+    for source, result in zip(inputs, (a, b), strict=True):
+        original = sc.read_h5ad(await source.fetch())
+        stored = sc.read_h5ad(await result.fetch())
+        expected = (
+            original.X.toarray() if hasattr(original.X, "toarray") else original.X
+        )
+        got = stored.layers["counts"]
+        got = got.toarray() if hasattr(got, "toarray") else got
+        np.testing.assert_array_equal(got, expected)

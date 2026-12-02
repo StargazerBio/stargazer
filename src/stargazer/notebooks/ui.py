@@ -36,6 +36,7 @@ import marimo as mo
 from flyte._initialize import get_init_config, init_config_context, is_initialized
 
 from stargazer.config import init_flyte
+from stargazer.execution import collect_outputs
 from stargazer.images import _checkout
 
 
@@ -73,8 +74,7 @@ async def dispatch(location: mo.ui.radio, task: flyte.TaskTemplate, /, **inputs)
     runner = flyte.with_runcontext(mode=location.value)
     if location.value == "local":
         run = await runner.run.aio(task, **inputs)
-        await run.wait.aio()
-        return (await run.outputs.aio())[0]
+        return next(iter((await collect_outputs(run, task, local=True)).values()))
     # A context-scoped override, so samples dispatched together with
     # `asyncio.gather` each keep their own.
     root = _bundle_root(task)
@@ -83,10 +83,7 @@ async def dispatch(location: mo.ui.radio, task: flyte.TaskTemplate, /, **inputs)
     )
     with init_config_context(config):
         run = await runner.run.aio(task, **inputs)
-    await run.wait.aio()
-    # A remote run's `outputs()` rebuilds each value from its stored schema, as
-    # a look-alike class without the real one's methods (an asset's `fetch`).
-    outputs = await run.typed_outputs.aio(task.native_interface.outputs)
+    outputs = await collect_outputs(run, task)
     return next(iter(outputs.values()))
 
 

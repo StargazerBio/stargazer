@@ -15,11 +15,11 @@ Asset storage has three parts: an **object store** for the bytes, an **index** f
 
 An asset's identity is its **IPFS CID**, computed locally from the bytes with the same parameters Pinata uses, so a file's working CID is the CID it keeps if it's ever published. Each user's files are stored once, at `<store root>/users/<owner>/assets/<cid>/<name>`, where the owner is `STARGAZER_OWNER` (the Union subject) or `local`. An asset's `path` is a `flyte.io.File` naming that stored location, so an asset passed between tasks points somewhere every pod can read.
 
-The index holds one row per CID: where the bytes live, the original filename, and the asset's keyvalues. Rows are written after the bytes, so a row never points at a missing file. The cache keeps each downloaded file at `<STARGAZER_LOCAL>/<cid>/<name>`; uploads seed it.
+The index holds one row per CID: where the bytes live, the original filename, and the asset's keyvalues. Rows are written after the bytes, so a row never points at a missing file. The cache keeps each downloaded file at `<STARGAZER_LOCAL>/<cid>/<name>`; uploads seed it with an independent copy, so editing the original file leaves the cached bytes intact. Record names and CIDs must each be a single path component, and concurrent downloads install completed files atomically.
 
 ## Environment Variables
 
-All defaults are set in `config.py`. If a variable is set (even to an empty string), the value is used exactly; if unset, the default applies.
+All defaults are set in `config.py`. Importing the SDK preserves the host application’s logging handlers; the MCP entrypoint explicitly configures its file and stderr logging with `configure_logging()`. If a variable is set (even to an empty string), the value is used exactly; if unset, the default applies.
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
@@ -97,6 +97,6 @@ To add a tool a task wraps, or a package its body imports, add it to the header 
 
 ## Resource Bundles
 
-Bundles are curated sets of public files (reference genomes, demo datasets) defined as YAML manifests in `src/stargazer/bundles/`. A manifest carries a `name`, a `description`, and a `files` list of each file's `cid`, `name` and `keyvalues`. `fetch_resource_bundle(bundle_name)` downloads each file by CID from the IPFS gateway and registers it in the user's index, so it is findable with `assemble()` whether or not a Pinata key is set.
+Bundles are curated sets of public files (reference genomes, demo datasets) defined as YAML manifests in `src/stargazer/bundles/`. A manifest carries a `name`, a `description`, and a `files` list of each file's `cid`, `name` and `keyvalues`. `fetch_resource_bundle(bundle_name)` downloads each file by CID from the IPFS gateway and registers it in the user's index after the download succeeds, so it is findable with `assemble()` whether or not a Pinata key is set. Existing registrations keep their location and metadata.
 
 The mechanics behind all of this are in the module docstrings of `utils/storage.py`, `utils/pinata.py` and `assets/asset.py`, and the docstrings of `images.py` and of each `env.py`.

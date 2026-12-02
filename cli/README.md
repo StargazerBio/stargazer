@@ -42,10 +42,11 @@ other keys are that type's fields.
 - `--config-path PATH`: the Python file holding `CIDS` (default:
   `tests/pinata/test_client.py`)
 
-**Requirements:** `PINATA_JWT` set to a Pinata API key, from the
+**Requirements:** `STARGAZER_OWNER` set to the publisher’s identity and `PINATA_JWT` set to a Pinata API key, from the
 [Pinata dashboard](https://app.pinata.cloud/):
 
 ```bash
+export STARGAZER_OWNER='your-publisher-identity'
 export PINATA_JWT='your_jwt_token_here'
 ```
 

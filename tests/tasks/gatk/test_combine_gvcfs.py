@@ -3,7 +3,7 @@
 import pytest
 from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR
 
-from stargazer.assets import Reference, Variants, VariantsIndex
+from stargazer.assets import Reference, Variants
 from stargazer.tasks.gatk.combine_gvcfs import combine_gvcfs
 
 SAMPLE_GVCFS = {
@@ -21,22 +21,19 @@ def make_ref() -> Reference:
     )
 
 
-def make_gvcf(sample_id: str) -> Variants:
-    """Build a Variants GVCF asset for the given sample."""
-    return Variants(
-        path=GATK_FIXTURES_DIR / SAMPLE_GVCFS[sample_id],
-        sample_id=sample_id,
-        caller="haplotypecaller",
-        variant_type="gvcf",
-        build="GRCh38",
-    )
-
-
 @pytest.mark.asyncio
 async def test_combine_gvcfs_merges_samples():
     """Test that combine_gvcfs merges multiple GVCFs."""
     sample_ids = ["NA12829", "NA12891", "NA12892"]
-    gvcfs = [make_gvcf(sid) for sid in sample_ids]
+    gvcfs = []
+    for sid in sample_ids:
+        asset = await Variants.store(
+            GATK_FIXTURES_DIR / SAMPLE_GVCFS[sid],
+            sample_id=sid,
+            variant_type="gvcf",
+            build="GRCh38",
+        )
+        gvcfs.append(asset)
     ref = make_ref()
 
     result = await combine_gvcfs(gvcfs=gvcfs, ref=ref, cohort_id="test_family")
@@ -45,10 +42,13 @@ async def test_combine_gvcfs_merges_samples():
     assert result.sample_id == "test_family"
     assert result.variant_type == "gvcf"
     assert result.caller == "combine_gvcfs"
+    assert result.source_cids == [g.cid for g in gvcfs]
     assert len(result.source_samples) == 3
     assert set(result.source_samples) == set(sample_ids)
     assert result.path is not None
-    assert (await result.fetch()).exists()
+    output = (await result.fetch()).read_text().splitlines()
+    header = next(line for line in output if line.startswith("#CHROM"))
+    assert header.split("\t")[9:] == sample_ids
 
 
 @pytest.mark.asyncio
@@ -71,28 +71,3 @@ async def test_combine_gvcfs_rejects_vcf_input():
             gvcfs=[vcf],
             ref=Reference(build="test"),
         )
-
-
-async def test_combine_gvcfs_links_its_output_to_its_input_gvcf():
-    """The combined GVCF records the GVCF it was made from."""
-    sample_id = "NA12829"
-
-    gvcf = await Variants.store(
-        GATK_FIXTURES_DIR / "NA12829_TP53.g.vcf",
-        sample_id=sample_id,
-        caller="haplotypecaller",
-        variant_type="gvcf",
-        build="GRCh38",
-    )
-    await VariantsIndex.store(
-        GATK_FIXTURES_DIR / "NA12829_TP53.g.vcf.idx",
-        sample_id=sample_id,
-        companion_of=gvcf.cid,
-    )
-
-    result = await combine_gvcfs(
-        gvcfs=[gvcf], ref=make_ref(), cohort_id="linked_cohort"
-    )
-
-    assert result.source_samples == [sample_id]
-    assert result.source_cids == [gvcf.cid]

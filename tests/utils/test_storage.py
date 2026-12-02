@@ -683,3 +683,49 @@ class TestClusterStorage:
         )
         monkeypatch.setenv("STARGAZER_INDEX_URL", str(tmp_path / "index.db"))
         assert get_client().store_root == config._LOCAL_STORAGE["STARGAZER_STORE_ROOT"]
+
+
+async def test_uploaded_source_can_change_without_changing_the_cache(client, tmp_path):
+    source = _write(tmp_path / "input.bam", b"original")
+    asset = await Alignment.store(source, sample_id="S1")
+    source.write_bytes(b"modified")
+    assert (await asset.fetch()).read_bytes() == b"original"
+    assert compute_cid(await asset.fetch()) == asset.cid
+
+
+@pytest.mark.parametrize(
+    ("cid", "name"),
+    [("safe", "../../escaped"), ("../escape", "file"), ("safe", "//absolute")],
+)
+async def test_download_refuses_paths_outside_the_cache(client, tmp_path, cid, name):
+    source = _write(tmp_path / "source", b"bytes")
+    with pytest.raises(ValueError, match="path component"):
+        await client.download(
+            Alignment(cid=cid, path=File(path=str(source), name=name))
+        )
+
+
+async def test_concurrent_downloads_of_one_file_both_succeed(client, tmp_path):
+    import asyncio
+
+    entered = 0
+    ready = asyncio.Event()
+
+    async def serve(request):
+        nonlocal entered
+        entered += 1
+        if entered == 2:
+            ready.set()
+        await asyncio.wait_for(ready.wait(), 5)
+        return web.Response(body=b"shared bytes")
+
+    app = web.Application()
+    app.router.add_get("/data", serve)
+    source = _write(tmp_path / "expected", b"shared bytes")
+    async with TestServer(app) as server:
+        asset = Alignment(
+            cid=compute_cid(source),
+            path=File(path=str(server.make_url("/data")), name="data.bam"),
+        )
+        results = await asyncio.gather(client.download(asset), client.download(asset))
+    assert [p.read_bytes() for p in results] == [b"shared bytes", b"shared bytes"]

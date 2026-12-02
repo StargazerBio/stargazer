@@ -67,13 +67,15 @@ async def fetch_bundle(bundle_name: str) -> list[dict]:
         name = entry.get("name") or cid
         uri = client.gateway_uri(cid)
 
-        await client.index.upsert(
-            {"cid": cid, "uri": uri, "name": name, "keyvalues": keyvalues}
-        )
-        cached = (client.local_dir / cid / name).exists()
+        cached = client.cache_path(cid, name).exists()
         local = await client.download(
             Asset(cid=cid, path=File(path=uri, name=name, hash=cid))
         )
+
+        if await client.index.get(cid) is None:
+            await client.index.upsert(
+                {"cid": cid, "uri": uri, "name": name, "keyvalues": keyvalues}
+            )
 
         results.append(
             {

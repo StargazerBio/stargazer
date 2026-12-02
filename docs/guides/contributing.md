@@ -90,7 +90,7 @@ pixi run python docs/gen_catalog.py
 pixi run zensical serve
 ```
 
-The first command regenerates the catalog and API reference pages, and the second serves the site at `http://localhost:8000`, rebuilding as you edit. Every page under `docs/` needs an entry in `nav` in `zensical.toml`.
+The first command regenerates the catalog and API reference pages, and the second serves the site at `http://localhost:8001`, rebuilding as you edit. Every page under `docs/` needs an entry in `nav` in `zensical.toml`.
 
 ## Building Images
 

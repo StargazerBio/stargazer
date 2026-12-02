@@ -2268,6 +2268,7 @@ packages:
   - flyte[tui]>=2.13.4,<2.16
   - loguru>=0.7.3
   - pyyaml>=6.0.3
+  - pydantic>=2.12,<3
   - psycopg[binary]>=3.2,<4
   - boto3>=1.40,<2
   - certifi>=2024.2.2

@@ -25,6 +25,7 @@ from typing import Any, get_args, get_origin
 
 import aiohttp
 import flyte
+from flyte._initialize import get_init_config
 from mcp.server import MCPServer
 
 # MCPServer passes only a ToolError's message on to the client; any other
@@ -36,7 +37,8 @@ import stargazer.bundles as _bundles
 import stargazer.utils.storage as _storage
 from stargazer.assets import build_asset
 from stargazer.assets.asset import Asset, specialize
-from stargazer.config import init_flyte
+from stargazer.config import configure_logging, init_flyte
+from stargazer.execution import collect_outputs
 from stargazer.marshal import marshal_output
 from stargazer.registry import TaskInfo, TaskRegistry
 
@@ -101,6 +103,7 @@ mcp = MCPServer("stargazer")
 # the stdio transport, so its warnings would reach the client as lines that
 # aren't JSON-RPC. Without Rich, Flyte logs to stderr.
 os.environ.setdefault("DISABLE_RICH_LOGGING", "1")
+configure_logging()
 init_flyte()
 _registry = TaskRegistry()
 
@@ -349,9 +352,9 @@ async def run_workflow(workflow_name: str, inputs: dict) -> dict:
 
 async def _execute(info: TaskInfo, kwargs: dict) -> dict:
     """Run a Flyte task/workflow and return marshalled output."""
-    run = flyte.run(info.task_obj, **kwargs)
-    run.wait()
-    named = run.outputs().named_outputs  # {"o0": value, ...}
+    local = get_init_config().client is None
+    run = await flyte.run.aio(info.task_obj, **kwargs)
+    named = await collect_outputs(run, info.task_obj, local=local)
     if len(named) == 1:
         result = next(iter(named.values()))
     else:

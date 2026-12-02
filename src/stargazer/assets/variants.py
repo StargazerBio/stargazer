@@ -26,8 +26,8 @@ class Variants(Asset):
     variant_type: str = ""
     build: str = ""
     vqsr_mode: str = ""
-    source_samples: list = None
-    source_cids: list = None
+    source_samples: list[str] | None = None
+    source_cids: list[str] | None = None
 
 
 @dataclass

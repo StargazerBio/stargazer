@@ -118,3 +118,34 @@ class TestFetchBundle:
         await fetch_bundle("test_demo")
 
         assert len(await cached_bundle.index.query({"bundle": "test_demo"})) == 2
+
+
+async def test_failed_download_leaves_no_index_row(bundle_dir, isolated_storage):
+    from aiohttp import ClientResponseError, web
+    from aiohttp.test_utils import TestServer
+
+    async def missing(request):
+        return web.Response(status=404)
+
+    app = web.Application()
+    app.router.add_get("/ipfs/{cid}", missing)
+    async with TestServer(app) as server:
+        isolated_storage.gateway = str(server.make_url("")).rstrip("/")
+        with pytest.raises(ClientResponseError):
+            await fetch_bundle("test_demo")
+    assert await isolated_storage.index.query({}) == []
+
+
+async def test_fetch_bundle_preserves_an_existing_registration(
+    bundle_dir, cached_bundle
+):
+    original = {
+        "cid": "bafyTestCID1",
+        "uri": "s3://my-store/private.h5ad",
+        "name": "private.h5ad",
+        "keyvalues": {"asset": "anndata", "sample_id": "mine"},
+    }
+    await cached_bundle.index.upsert(original)
+    await fetch_bundle("test_demo")
+    row = await cached_bundle.index.get("bafyTestCID1")
+    assert {k: row[k] for k in original} == original
