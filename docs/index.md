@@ -29,7 +29,7 @@ results = await asyncio.gather(*(dispatch(where, qc_filter, adata=a) for a in sa
 
 On this machine, that cell runs in the notebook's own process. On the cluster, it fans each sample out to its own pod with the image and hardware its task asked for, and returns typed assets either way.
 
-- **An agent works beside you.** The notebook's agent panel runs Claude Code or OpenCode, primed with Stargazer's conventions and connected to its tasks, workflows and your assets through the MCP server. Describe what you want and it writes cells that follow the same patterns the SDK does.
+- **An agent works beside you.** The notebook terminal provides Claude Code, OpenCode and Pi, primed with Stargazer's conventions. Describe what you want and it writes cells that follow the same patterns the SDK does.
 - **One notebook spans the whole range**, from a scratchpad on a slice of data to the front end for a full cohort. Served in run mode, it's an app driven by the controls you built while exploring.
 - **Tasks promote into the SDK.** A task written in a notebook can move into Stargazer, ship in the next image and be imported by every notebook and workflow ([Notebooks → Promotion](architecture/notebook.md#promotion)).
 - **Notebooks travel as code.** A notebook in any GitHub repo opens into your workspace and, since it asks the asset graph for its data, runs against yours unchanged.

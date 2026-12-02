@@ -166,10 +166,16 @@ RUN pixi install --locked --manifest-path /stargazer/pyproject.toml --environmen
 
 # Each notebook's environment builds the SDK from /stargazer. Its source and
 # build metadata must remain writable by the runtime user.
+# /workspace holds the default AGENTS.md. After a notebook volume mounts,
+# the launcher seeds instructions inside it: the broker's mount symlink
+# resolves outside /workspace, so agents cannot discover this parent file.
+# The runtime user owns /workspace so the volume client can make that link.
 # ~/.stargazer exists so a volume mounted there takes its ownership.
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
 COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/opencode.jsonc
+# Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN. Its user config skips
+# first-time setup and connects terminal sessions to the local MCP server.
 COPY --chown=flyte:flyte runtime/claude.json /home/flyte/.claude.json
 COPY --chown=flyte:flyte runtime/pi-mcp.json /home/flyte/.pi/agent/mcp.json
 USER root

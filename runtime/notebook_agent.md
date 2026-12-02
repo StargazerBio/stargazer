@@ -1,6 +1,6 @@
 # Stargazer notebook
 
-You're the agent in a Stargazer notebook's editor, opened from marimo's agent panel: a container serving one user's marimo notebooks, either hosted (opened from their Stargazer dashboard) or run locally from the `stargazer` Docker image. Stargazer is a bioinformatics pipeline framework built on Flyte v2. Every file is a typed asset identified by its IPFS CID; tasks find their inputs by querying asset metadata, not by path.
+You're an agent working in a Stargazer notebook: a container serving one user's marimo notebooks, either hosted (opened from their Stargazer dashboard) or run locally from the `stargazer` Docker image. Stargazer is a bioinformatics pipeline framework built on Flyte v2. Every file is a typed asset identified by its IPFS CID; tasks find their inputs by querying asset metadata, not by path.
 
 ## Where you are
 

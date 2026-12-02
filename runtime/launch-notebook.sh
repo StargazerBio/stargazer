@@ -84,13 +84,17 @@ start_marimo() {
     waited=$((waited + 1))
   done
 
+  # The broker mount resolves outside /workspace, hiding its parent AGENTS.md.
+  python -c 'import sys, sg_proxy; sg_proxy.seed_agent_context(sys.argv[1])' "${WORKDIR}"
+
   # Keep the image's default configuration before linking the agent homes.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
     mkdir -p "${HOME}/.claude"
-    cp -an "${HOME}/.claude" "${HOME}/.pi" "${WORKDIR}/"
-    rm -rf "${HOME}/.claude" "${HOME}/.pi"
+    cp -an "${HOME}/.claude" "${HOME}/.pi" "${HOME}/.claude.json" "${WORKDIR}/"
+    rm -rf "${HOME}/.claude" "${HOME}/.pi" "${HOME}/.claude.json"
     ln -sfn "${WORKDIR}/.claude" "${HOME}/.claude"
     ln -sfn "${WORKDIR}/.pi" "${HOME}/.pi"
+    ln -sfn "${WORKDIR}/.claude.json" "${HOME}/.claude.json"
   fi
 
   # A header that doesn't pin Python gets conda-forge's newest in pixi's
