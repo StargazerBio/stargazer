@@ -154,6 +154,11 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
         || exit 1; \
     done
 
+# Warming installs a header-only SDK and leaves setuptools' build/lib newer
+# than the release sources COPY preserves below. Remove that build tree so a
+# non-editable notebook install cannot reuse the truncated Python modules.
+RUN rm -rf /stargazer/build
+
 # The proxy is a top-level module: a hosted pod's code bundle unpacks an
 # app/ package into the working directory, which would shadow it.
 COPY runtime/proxy.py /usr/local/lib/sg_proxy.py
@@ -163,6 +168,15 @@ COPY --chown=flyte:flyte pyproject.toml README.md .dockerignore /stargazer/
 COPY --chown=flyte:flyte src/ /stargazer/src/
 # Install the real editable SDK only after the third-party packages are cached.
 RUN pixi install --locked --manifest-path /stargazer/pyproject.toml --environment mcp
+
+# Exercise a fresh non-editable install from the tree notebooks install. Check
+# every Python file, then import tasks without the editable MCP SDK on sys.path.
+COPY --chown=flyte:flyte runtime/check_package.py /tmp/check_package.py
+RUN env="$(pixi install --script /stargazer/src/stargazer/notebooks/templates/basic.py 2>&1 \
+        | tee /dev/stderr | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" \
+    && [ -n "$env" ] \
+    && "$env/bin/python" /tmp/check_package.py /stargazer \
+    && rm -rf "${env%/envs/*}" /tmp/check_package.py /stargazer/build
 
 # Each notebook's environment builds the SDK from /stargazer. Its source and
 # build metadata must remain writable by the runtime user.
