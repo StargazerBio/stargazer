@@ -1,8 +1,9 @@
 ---
 title: Report notebook SDK failures through the workspace publishing bot
-status: doing
+status: review
 priority: normal
 created: 2026-12-02
+pr: 197
 ---
 
 Add prepare_issue_report and submit_issue_report to the shipped notebook MCP.
@@ -33,7 +34,51 @@ MCP and the real dashboard endpoint over HTTP. Drive the hosted test account
 if App permissions and the Union session permit it; report any blocked surface.
 
 ### Gotchas
-The App currently lacks Issues permission. Enable Issues write and approve
-installation access before claiming a live GitHub submission is verified.
+Union auth discovery returns `flyte-authorization` for RPCs, but the public
+app gateway expects `Authorization`. The same signed project token reaches
+request validation (422 for deliberately invalid text) when sent with the latter.
+The project token's signed subject equals its API client ID. Both facts were
+measured on the hosted test dashboard.
+
+Issues write is now enabled on the App. Live issue submission still cannot
+obtain an installation token for the SDK repository (dashboard 503). Check the
+App installation's selected repositories and stored private key. No issue was
+created, so bot authorship is not yet verified.
+
+## Review and verification evidence
+
+SDK PR: https://github.com/StargazerBio/stargazer/pull/197
+Dashboard PR: https://github.com/StargazerBio/infra/pull/77
+
+- SDK unit tier: 335 passed; all commit hooks passed.
+- Dashboard unit tier: 503 passed; Ruff passed.
+- Independent reviewer approved both changes and final header normalization.
+- Actual MCP client through a local HTTPS dashboard, token exchange and JWT
+  signature verification, then GitHub HTTP transport: passed, including retry.
+  Only external Union/GitHub services were substituted for this local drive.
+- Hosted auth probe: `uk9dkvvg4rxz44tv7pz5`, succeeded; Authorization variant
+  received 422 from the real report validator. Discovered RPC-header variant
+  received 302, now covered by the SDK regression test.
+- Hosted submission probe: `ur2cc65hxbnvllkdslp8`, refused because an App token
+  for the SDK repository was unavailable. Both PRs remain drafts for this reason.
+- All runs started for this check are terminal. Live-run lists are empty in
+  u-pryce and flytesnacks. Existing real notebook apps were left untouched; the
+  test dashboard remains available under its normal idle policy.
+
+Repeat the local checks from the two branch worktrees:
+
+```bash
+pixi run pytest tests/unit/test_issue_reporting.py
+uv run pytest tests/unit/test_issues.py tests/unit/test_community_notebooks.py
+```
+
+For the hosted check, run a Flyte task in u-pryce with its UNION_API_KEY secret
+as `_UNION_EAGER_API_KEY` and the SDK branch in its bundle. Call
+`stargazer.issue_reporting.prepare` and `submit` against the test dashboard,
+then submit the same report ID/text again and check that only one bot-authored
+issue exists. Use synthetic public text and close that verification issue.
+The task image must be a normal Flyte image with the SDK and MCP extra; the
+notebook image's Docker entrypoint starts a notebook server when used as a task.
+
 
 Related: [[board]]
