@@ -38,9 +38,9 @@ Pieces:
 - [ ] After the new dashboard is deployed to every user, remove the App's
       bypass from ruleset `28642702`. Until then, deployed dashboards
       still commit to `main` through it.
-- [ ] Stargazer's `docs/architecture/notebook.md` (Sharing Notebooks says
-      "Publishing is a commit … There's no review"). A small doc edit for
-      the next Stargazer PR.
+- [x] Stargazer's `docs/architecture/notebook.md` Sharing Notebooks:
+      review, Publish as a PR, and the fork workflow. Stargazer PR 199,
+      to merge after this deploys.
 - [ ] community-notebooks README's Publish paragraph says it's committed
       here. READMEs are the user's to edit: the drift is listed in
       community-notebooks PR 11's description.
