@@ -80,8 +80,10 @@ The setup block also declares the dashboard tile's `main_name` and `main_descrip
 
 Notebooks are code, so they're shared through git: the `StargazerBio/community-notebooks` repository holds the pipeline notebooks anyone can run, Stargazer's own included, one file per notebook, organized by topic as `<domain>/<slug>.py`.
 
-- **Publishing is a commit.** A workspace notebook's Publish, on the dashboard, commits it to the repo under a name and domain the user picks; Unpublish deletes it, and its history stays. Anyone can also add one by hand. There's no review: the repo's CI only checks its layout.
-- **Each notebook carries its metadata.** A `[tool.stargazer]` table in its script header, beside its dependencies, names who may update it. Its setup block declares its dashboard tile (`main_name`, `main_description`), as any notebook does, and imports only public `stargazer` APIs.
+- **A maintainer reviews every change.** `main` takes changes only through pull requests, each approved by a maintainer and passing the repo's CI, which checks its layout.
+- **Publishing opens a pull request.** A workspace notebook's Publish, on the dashboard, proposes it under a name and domain the user picks, through Stargazer's GitHub App, crediting the user by name; no GitHub account is needed. Publishing again while the PR is open adds to it. Unpublish proposes deleting the notebook, or, while its publish PR is still open, closes that PR. Once merged, a notebook's history stays.
+- **Anyone can contribute through a fork.** Fork the repo, commit a notebook at `<domain>/<slug>.py`, and open a pull request into `main`. It's also how local work reaches the repo: edit and run the notebook in a clone of the fork, push, and open the PR. Open from GitHub, given a link to the file on the fork, brings that version into a hosted workspace.
+- **Each notebook carries its metadata.** A `[tool.stargazer]` table in its script header, beside its dependencies, names who may publish updates to it from the dashboard. Its setup block declares its dashboard tile (`main_name`, `main_description`), as any notebook does, and imports only public `stargazer` APIs.
 - **Nothing is pinned.** The repo has no lock files or image digests: a notebook runs against the SDK of the image it's opened in.
 - **A catalog is the curation.** `catalog.yaml` lists the featured notebooks, each at the commit its maintainers reviewed; the rest of the repo is there to browse and open.
 - **Running one** is Open from GitHub with a link to the notebook at a commit.
