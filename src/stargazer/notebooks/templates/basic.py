@@ -227,7 +227,9 @@ def _():
         """
         ## 4. Workflow
 
-        A workflow is just a task that calls other tasks. Fan out with
+        Run the complete analysis as one workflow, with dependent steps
+        inside it so remote execution continues if the notebook disconnects.
+        Tasks remain independently runnable for focused checks. Fan out with
         `asyncio.gather`; chain tasks by awaiting them in sequence.
         """
     )

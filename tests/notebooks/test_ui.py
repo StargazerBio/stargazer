@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import flyte
 import flyte._initialize as flyte_init
 import marimo as mo
+import pytest
 from flyte._initialize import get_init_config, init_config_context
 from flyte._internal.resolvers.default import DefaultTaskResolver
 
@@ -46,6 +47,7 @@ def _remote_run(stored, waited=None):
         return {name: kind(stored) for name, kind in types.items()}
 
     return SimpleNamespace(
+        url="https://console/runs/existing",
         wait=SimpleNamespace(aio=wait),
         typed_outputs=SimpleNamespace(aio=typed_outputs),
     )
@@ -206,3 +208,81 @@ async def test_dispatch_keeps_an_initialization_already_made(monkeypatch):
     await dispatch(run_location(), add_one, x=1)
 
     assert get_init_config().project == "my-own-project"
+
+
+async def test_attach_uses_native_run_lookup_without_submission(monkeypatch):
+    """A restarted notebook retrieves a selected run and its declared output type."""
+    from flyte.remote import Run
+
+    looked_up = []
+
+    async def lookup(name):
+        """Return the execution that already exists on the backend."""
+        looked_up.append(name)
+        return _remote_run("7", waited=[])
+
+    def unexpected_submission(*args, **kwargs):
+        """Attachment must not start another execution."""
+        raise AssertionError("Attaching submitted another run")
+
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    assert await dispatch(where, add_one, run_name="existing-run") == 7
+    assert looked_up == ["existing-run"]
+
+
+async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(monkeypatch):
+    """A missing/inaccessible selected execution is an error, not a new analysis."""
+    from flyte.remote import Run
+
+    async def lookup(name):
+        """The selected run cannot be retrieved."""
+        raise RuntimeError("Run is inaccessible")
+
+    def unexpected_submission(*args, **kwargs):
+        """Attachment has no fallback launch."""
+        raise AssertionError("Lookup failure started a run")
+
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    with pytest.raises(RuntimeError, match="Run is inaccessible"):
+        await dispatch(where, add_one, run_name="existing-run")
+
+
+async def test_attach_rejects_new_inputs_instead_of_silently_ignoring_them():
+    """Existing runs use their recorded inputs; changing parameters is a new run."""
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    with pytest.raises(ValueError, match="omit task inputs"):
+        await dispatch(where, add_one, run_name="existing-run", x=99)
+
+
+async def test_hosted_submission_is_labeled_and_linked_before_wait(monkeypatch):
+    """The backend can find this notebook's runs even if its waiting process is lost."""
+    monkeypatch.setenv("SG_NOTEBOOK_PATH", "/workspace/analysis/analysis.py")
+    submitted = []
+    displayed = []
+    run = _remote_run("7")
+
+    async def wait():
+        """The run link must already be rendered while the workflow is running."""
+        assert len(displayed) == 1
+
+    async def submit(task, **inputs):
+        """Hand back the ordinary Flyte run handle."""
+        return run
+
+    def runner(**kwargs):
+        """Capture native launch settings, including the notebook label."""
+        submitted.append(kwargs)
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    run.wait = SimpleNamespace(aio=wait)
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+    monkeypatch.setattr(mo.output, "append", displayed.append)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    assert await dispatch(where, add_one, x=6) == 7
+    assert submitted == [
+        {"mode": "remote", "labels": {"stargazer-notebook": "analysis"}}
+    ]

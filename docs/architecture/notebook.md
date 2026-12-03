@@ -12,6 +12,8 @@ A notebook imports what it uses from `stargazer` directly: the `Asset` base, the
 
 `stargazer.notebooks.ui` provides `run_location()`, a switch between *On this machine* (the default) and *On the cluster*, and `dispatch()`, which runs a task or workflow wherever the switch is set and returns its result. The Execution tutorial introduces both. They aren't in the package root, which never imports marimo.
 
+A notebook submits one complete parent workflow and renders its outputs. Tasks remain independently runnable; Flyte owns child-action identity and replay after a task restart. Remote dispatch displays the run link before waiting and labels hosted submissions by notebook. An explicit run name attaches through Flyte’s run lookup, using the execution’s recorded inputs. Failed runs use Flyte’s native rerun/recovery API. Run identity and execution metadata remain in the Flyte backend. See [execution and attachment](../guides/where-your-code-runs.md).
+
 *On this machine* runs a task, and every task it calls, in the notebook's kernel, so **the notebook's header lists what its local runs import and call**, an SDK task's packages and tools included. *On the cluster* runs each task in its environment's image, whatever the header holds. [Where Your Code Runs](../guides/where-your-code-runs.md) is the user's view.
 
 A cluster can only run tasks its pods can import: the SDK's, and those a notebook declares as top-level functions (`@app.function`). A task defined in a regular cell runs only on the notebook's own machine.

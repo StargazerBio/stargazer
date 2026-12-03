@@ -82,6 +82,8 @@ class MyOutput(Asset):
 
 ## Workflow pattern
 
+Submit one complete parent workflow from the notebook; its cells collect inputs and render outputs. Tasks remain independently runnable. Flyte owns child-action replay and recovery. Use `Run.get(name)` to attach to an existing execution and `flyte.rerun(name, recover=True)` to recover a failed run. Keep orchestration resources small enough to leave capacity for child tasks.
+
 Workflows are just tasks that call other tasks. No separate decorator.
 
 ```python

@@ -29,11 +29,13 @@ spec: [docs/architecture/notebook.md](../architecture/notebook.md)
 """
 
 import inspect
+import os
 from pathlib import Path
 
 import flyte
 import marimo as mo
 from flyte._initialize import get_init_config, init_config_context, is_initialized
+from flyte.remote import Run
 
 from stargazer.config import init_flyte
 from stargazer.execution import collect_outputs
@@ -54,7 +56,14 @@ def run_location() -> mo.ui.radio:
     )
 
 
-async def dispatch(location: mo.ui.radio, task: flyte.TaskTemplate, /, **inputs):
+async def dispatch(
+    location: mo.ui.radio,
+    task: flyte.TaskTemplate,
+    /,
+    *,
+    run_name: str | None = None,
+    **inputs,
+):
     """Run `task` with `inputs` where `location` says, and return its output.
 
     Waits for the run to finish either way, so the result is the value awaiting
@@ -66,13 +75,24 @@ async def dispatch(location: mo.ui.radio, task: flyte.TaskTemplate, /, **inputs)
     every task it calls, runs in this process, so the notebook's environment
     has to hold what they import and the tools they call.
 
+    Set run_name to attach to an existing remote execution using Run.get; omit
+    task inputs when attaching, since the execution keeps its original inputs.
+    New submissions remain ordinary Flyte runs. Recover failed runs with
+    flyte.rerun(run_name, recover=True), then attach to the returned run name.
+
     The first dispatch in a process that hasn't initialized Flyte calls
     `init_flyte()`, so a notebook needn't; one that has keeps its own.
     """
     if not is_initialized():
         init_flyte()
-    runner = flyte.with_runcontext(mode=location.value)
+    if run_name is not None:
+        if location.value != "remote" or inputs:
+            raise ValueError("To attach, choose On the cluster and omit task inputs.")
+        run = await Run.get.aio(run_name)
+        mo.output.append(mo.md(f"[View workflow run]({run.url})"))
+        return next(iter((await collect_outputs(run, task)).values()))
     if location.value == "local":
+        runner = flyte.with_runcontext(mode="local")
         run = await runner.run.aio(task, **inputs)
         return next(iter((await collect_outputs(run, task, local=True)).values()))
     # A context-scoped override, so samples dispatched together with
@@ -82,7 +102,12 @@ async def dispatch(location: mo.ui.radio, task: flyte.TaskTemplate, /, **inputs)
         get_init_config() if root is None else get_init_config().replace(root_dir=root)
     )
     with init_config_context(config):
-        run = await runner.run.aio(task, **inputs)
+        notebook = os.environ.get("SG_NOTEBOOK_PATH")
+        labels = {"stargazer-notebook": Path(notebook).stem[:63]} if notebook else None
+        run = await flyte.with_runcontext(mode="remote", labels=labels).run.aio(
+            task, **inputs
+        )
+    mo.output.append(mo.md(f"[View workflow run]({run.url})"))
     outputs = await collect_outputs(run, task)
     return next(iter(outputs.values()))
 
