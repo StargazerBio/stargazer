@@ -1,8 +1,9 @@
 ---
 title: Recover an open notebook page after restart
-status: doing
+status: review
 priority: normal
 created: 2026-12-03
+pr: 201
 ---
 
 Crop GMM's pod stayed healthy after relaunch, but the open page posted its old Marimo server token. At 21:10:42 UTC on December 3, the pod logged a skew-protection rejection and returned 401 for `/api/kernel/instantiate`; the page displayed "failed to instantiate" and its terminal closed. The pod had zero restarts. Marimo's explicit rejection is JSON `{"error":"Invalid server token"}`.
@@ -31,5 +32,11 @@ Open a notebook in edit mode, then restart its server while leaving the tab open
 ### Gotchas
 
 A running pod alone doesn't prove a browser's token is current. The mismatch is in Marimo's server token, not the platform login. The prompt needs the updated image loaded before the restart; an existing page running the old injection cannot gain the new script until reloaded.
+
+## Review evidence
+
+PR 201, commit `1d663e81`. Before implementation, the new unit cases reported `2 failed, 4 passed`: the missing stale-response marker and recovery script were the expected failures. Afterwards, focused proxy/image tests report `46 passed`; the full unit tier reports `348 passed, 82 deselected`. Ruff, docs compilation, all commit hooks and independent code review passed. The wiki's image/sandbox references were reread and remain accurate.
+
+Measured in the browser on December 3 with the Linux ARM64 image and real `launch-notebook.sh` / pixi sandbox: the notebook first rendered its cell output. Restarting local container `sg-stale-session-check` left the old tab open. At 21:24:33 UTC the real Marimo server logged the invalid skew token and `/api/kernel/instantiate` returned 401. The page displayed its original failure plus one reload prompt despite several rejected requests. It did not reload automatically. Clicking Reload notebook restored the editor, a Reconnected notice and rendered "The notebook is connected" output. The verification container was stopped and removed; no hosted app was changed. The final source also built successfully as `stargazer:stale-notebook-session`.
 
 Related: [[board]], [[notebook-ws-timeout]].
