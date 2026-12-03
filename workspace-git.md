@@ -44,6 +44,15 @@ share a branch or a PR.
   shared history. Pushing work in progress to GitHub instead would rebuild
   autosave on a public remote.
 
+## Deferred (2026-12-03)
+
+Connecting GitHub brings back the extra sign-in screens Stargazer avoids,
+so it waits until users ask for it. Until then, local work goes through the
+usual fork workflow, entirely on GitHub: fork the repo, push to the fork,
+open a PR into `main`, and bring a version back into a workspace with Open
+from GitHub on the fork's link. Stargazer's `docs/architecture/notebook.md`
+(Sharing Notebooks) documents it. Publish stays the App's PR for everyone.
+
 ## Plan
 
 Pieces that ship as their own PRs become tickets of their own when this
