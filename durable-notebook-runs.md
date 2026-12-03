@@ -6,26 +6,25 @@ created: 2026-12-02
 pr: 198
 ---
 
-Notebook eviction loses the in-memory run handle and notebook-side orchestration, even though submitted remote runs survive. Remote dispatch must recover the same execution after a process restart, including an ambiguous submission response, and preserve typed outputs. A named execution is derived from the notebook, task code, effective inputs, project/domain, and an explicit execution key. Record its identifier in owner-scoped durable storage before submission; backend named-run uniqueness closes the submission race. Existing failed runs remain visible; a new execution requires a different key. Local dispatch keeps local behavior.
+A notebook submits a complete remote parent workflow, while Flyte owns run state, child-action IDs, replay and recovery. The client displays its native run link before waiting, labels hosted submissions by notebook, and can attach to an explicitly selected run name through `Run.get`. Attachment uses the original inputs and never falls back to submission on lookup failure. Failed runs use the native `flyte.rerun(..., recover=True)` API. Ordinary submissions create ordinary new executions. Task-cache declarations remain unchanged.
 
-The editor detects a changed server incarnation and offers a reload with a warning to preserve unsaved text, instead of retrying stale tokens indefinitely. Notebook pods request Karpenter voluntary-disruption protection through their Flyte pod template, preserving declared pod settings and volume mounts. Community analysis notebooks submit parent workflows; tasks remain independently callable. Human review can separate complete analysis stages.
+## Changes under review
 
-## Verification recipe: durable workflow recovery
+- Stargazer #198: native run attachment, run links/labels and concise workflow guidance. No custom execution journal, content fingerprints, execution keys or editor polling.
+- Community-notebooks #12: the existing clustering notebook submits one parent and uses native bounded `flyte.map` for its independently callable stages. Unpublished scientific notebook drafts are outside this PR. Focused SLE/callus parent-workflow edits remain in the original local drafts, with backups under `/tmp/notebook-drafts-before-native-simplification`.
+- Infra #78 is merged: the notebook pod template requests native Karpenter voluntary-disruption protection while preserving its settings and normal app idle scaling.
 
-- Submission: interrupt after backend acceptance; start a fresh client with identical code and inputs; confirm one run ID and typed outputs.
-- Concurrency: simultaneous clients for the same execution return the same run; changed input/code/key select another execution.
-- Failures: authentication and transport errors propagate; failed executions are not silently replaced.
-- Editor: simulate a changed server ID and confirm a reload prompt; unchanged ID and ordinary authentication failures do not trigger it.
-- Protection: serialize the Flyte app pod and inspect tenant audit data for retained annotations; no tenant kubectl mutations.
-- Workflows: exercise parent workflows with fixtures and inspect their task graph; notebook import/layout checks preserve independently exported tasks.
-- Drive isolated probes on the devbox and tenant; stop only apps/runs started for these checks. Leave the user's current notebook and runs alone.
+## Verification recipe: native attachment and parent composition
 
-## Review evidence
+1. Submit or select an existing remote run. Reopen the client and call `dispatch` with its explicit run name and no replacement inputs; confirm the same execution returns its declared output types.
+2. Make a selected run inaccessible; confirm attachment raises without submitting another run. Confirm task inputs cannot silently replace the recorded inputs of a selected run.
+3. Run the notebook parent with tiny real Flyte tasks and the real map API; verify stage connections, ordered results and propagation of child failures. Local execution checks composition, not remote concurrency.
+4. Run notebook syntax/layout checks and scientific helper checks. Inspect serialized notebook pod metadata for the native annotation and preserved settings.
 
-Draft PRs: Stargazer #198 (ae9b7b7c), infra #78 (ece63e5), community-notebooks #12 (6e66e3f). SDK unit suite: 342 passed; infra unit suite: 502 passed; community checks: 28 passed. SDK commit hooks passed, including docs compilation, docstring coverage, lint and unit tests. Independent review approved the changes.
+## Evidence
 
-Real Union run `nb-939640e3ab3e2809cdb7cfec169`: the submission process exited after acceptance; a fresh process attached to the same run and retrieved typed output `73`. Resume-latest also recovered that run with different supplied widget defaults and execution label. A local browser drive restarted the proxy, observed the restart banner and verified the reload action. Debug notebook image: `ghcr.io/stargazerbio/debug@sha256:1d2f3e4c916829e20d2e3002734876d838ae60eb005919f4cfde1f98fd2988d2`.
+The simplified SDK suite passed 339 unit tests. Native attachment to Union run `nb-939640e3ab3e2809cdb7cfec169` returned typed result `73` without invoking submission. Two composition/failure-propagation tests passed using native Flyte mapping, and marimo/layout checks passed. The original local scientific drafts passed 25 helper checks. The merged infra pod-factory tests passed 33 checks. Independent review approved the simplified diffs; SDK commit hooks passed lint, docstring coverage, docs compilation and unit tests.
 
-The user requested wrap-up before the live tenant annotation/pod-restart drive and full scientific parent reruns. Those remain outstanding; all PRs are drafts and nothing is released or deployed into the user's notebook/dashboard. No verification apps were deployed. Final live runs in u-pryce: empty. Local verification servers were stopped. The original community notebook drafts and dirty checkout were preserved.
+The two open PRs remain drafts. No notebook image or dashboard was deployed in this simplification pass, and no new remote verification run or app was launched. Full remote scientific execution remains outside the recorded evidence.
 
 Related: [[board]]
