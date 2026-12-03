@@ -35,6 +35,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 import stargazer.bundles as _bundles
 import stargazer.utils.storage as _storage
+from stargazer import issue_reporting
 from stargazer.assets import build_asset
 from stargazer.assets.asset import Asset, specialize
 from stargazer.config import configure_logging, init_flyte
@@ -361,6 +362,40 @@ async def _execute(info: TaskInfo, kwargs: dict) -> dict:
         result = named
 
     return marshal_output(result)
+
+
+@mcp.tool()
+def prepare_issue_report(title: str, body: str) -> dict:
+    """Prepare a local draft of a public SDK GitHub issue; does not submit it.
+
+    Include expected/actual behavior, minimal reproduction, failing cell and
+    sanitized traceback, plus known notebook/kernel versions and run links.
+    Supply only text the user authorized sharing publicly. Remove credentials,
+    patient/sample identifiers, private URLs and data; do not attach notebooks
+    or logs automatically. Known environment credential values are redacted,
+    but this is not a general privacy scrubber. MCP server versions are added
+    and labeled separately from the notebook kernel.
+
+    Return the title/body for review and preserve report_id for submission.
+    """
+    return issue_reporting.prepare(title, body)
+
+
+@mcp.tool()
+async def submit_issue_report(report_id: str, title: str, body: str) -> dict:
+    """Publish a public issue in StargazerBio/stargazer as the workspace bot.
+
+    Call only when the user asks to file/report the issue, with the public
+    title/body from prepare_issue_report (or their reviewed edits). No extra
+    confirmation is needed if already authorized. Never include credentials,
+    private data or unapproved identifiers. Needs a hosted dashboard configured
+    for reporting; no separate GitHub login is required. Returns the issue URL.
+
+    Preserve report_id AND the exact text on retries. After a timeout, never
+    create a new ID: the dashboard returns the existing issue or an explicit
+    unknown-outcome error without reposting it.
+    """
+    return await issue_reporting.submit(report_id, title, body)
 
 
 # ---------------------------------------------------------------------------

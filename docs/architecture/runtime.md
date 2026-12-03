@@ -89,3 +89,7 @@ What a pod manager relies on from a release, and what it gives each pod. A chang
 Who writes when: a pod in edit mode writes the manifest only while it has the notebook, after each commit (a run-mode pod mounts a throwaway fork and writes nothing, and its edits are discarded), and the dashboard only while no pod has it (to create, copy or edit the notebook's settings, which forks the latest version, writes and finalizes a new one, or to delete it). Every write is conditional on the ETag the writer last read or wrote (`If-None-Match: *` for a new notebook's), so a refused write means someone else wrote or deleted it, and the refused writer stops and says so. Its versions stay reachable by locator. Every version is kept.
 
 **The asset keyvalues and the index** are the package's: a pod manager that lists or uploads assets does it through the same release's `stargazer.utils` and `build_asset()`, so it accepts exactly what the SDK does ([Types](types.md)).
+
+The MCP server can submit public SDK issue reports through the dashboard at
+`STARGAZER_ADMIN_URL`, authenticating with the notebook project’s existing Union
+API key. GitHub credentials stay in the dashboard; see [MCP issue reporting](mcp-server.md#issue-reporting).

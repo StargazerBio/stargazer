@@ -58,6 +58,30 @@ Tasks and workflows are not registered as individual MCP tools. The client disco
 
 `fetch_resource_bundle` registers a bundle's public files in the user's index ([Configuration → Resource Bundles](configuration.md#resource-bundles)).
 
+### Issue reporting
+
+`prepare_issue_report(title, body)` returns a local draft with a report ID and
+MCP server package versions. These versions are labeled separately from the
+notebook kernel, which can use a different environment. The agent supplies a
+minimal reproduction, expected and actual behavior, and a sanitized traceback.
+Preparation reads no notebook files, data or logs and makes no network request.
+Known environment credential values are redacted; the caller remains responsible
+for removing private data and identifiers from the supplied text.
+
+`submit_issue_report(report_id, title, body)` publishes the authorized public
+report to `StargazerBio/stargazer` through the hosted dashboard, as the same
+GitHub App that publishes community notebooks. It uses the notebook project's
+existing Union credential. The GitHub App key stays in the dashboard, whose
+installation must cover the SDK repository with Issues write permission.
+Local SDK clients can prepare drafts but cannot submit without a hosted dashboard
+and its project credential. Submission does not upload notebooks or data.
+
+The report ID and exact title/body are preserved on retries. The dashboard stores
+a durable reservation before contacting GitHub, returns a recorded issue on a
+successful retry, and refuses another submission when the outcome is unknown.
+An unknown outcome requires checking existing issues for the report ID before
+filing again; a new ID bypasses this protection.
+
 ## Resources
 
 | Resource | URI | Description |
