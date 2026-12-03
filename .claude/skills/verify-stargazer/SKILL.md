@@ -91,7 +91,7 @@ A notebook or runtime change reaches Union in the image a dashboard launches, wh
 
 1. Build the image from the checkout for amd64 and push it to the public `debug` package under the branch's slug: `docker buildx build --platform linux/amd64 -f runtime/Dockerfile -t ghcr.io/stargazerbio/debug:<slug> --push .` (`docker login ghcr.io` with `gh auth token` first). Its tags stay; there's nothing to delete. `ghcr.io/stargazerbio/stargazer` holds releases only.
 2. Deploy the test account's dashboard from an infra checkout with `STARGAZER_NOTEBOOK_IMAGE` set to that tag, and drive it there: infra's `verify-dashboard` skill.
-3. Tear down what you started.
+3. Tear down what you started, and only that: an app already running before the drive is the user's, even on the test account.
 
 ## Helpers
 
