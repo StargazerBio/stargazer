@@ -55,9 +55,11 @@ def prepare(title: str, body: str) -> dict:
         except PackageNotFoundError:
             installed = "unavailable"
         lines.append(f"- {package}: {installed}")
-    image = os.environ.get("STARGAZER_NOTEBOOK_IMAGE")
+    image = os.environ.get("STARGAZER_POD_IMAGE")
     if image:
         lines.append(f"- Notebook runtime image: {image}")
+    elif image := os.environ.get("STARGAZER_NOTEBOOK_IMAGE"):
+        lines.append(f"- Notebook base image: {image}")
     lines.append(
         "\nThese versions describe the MCP server, not necessarily the notebook kernel."
     )
