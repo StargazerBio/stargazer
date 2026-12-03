@@ -1,6 +1,6 @@
 ---
 title: cid-test-speed
-status: review
+status: done
 priority: low
 created: 2026-11-01
 pr: 193
@@ -28,5 +28,13 @@ The fixture uses `hashlib.shake_256(b"stargazer-cid-test").digest(ONE_PAST_A_NOD
 - Kubo 0.43.1 returned `bafybeibtw2zqntgcysnd2xy2gcxwp6wcxsikihus6d5enowoy7bwkau3qm` at 262144-byte chunks and `bafybeihxbazkhrhhnn4fhgaaqr3avdxc4k7i7uvfxio4fbu224xwlb5fiy` at 1024-byte chunks. Reference input SHA-256: `8a24616a958e1ab926f582c6646da7ef1eac179e0fd2d28231deccc4efeb65ac`.
 - Both updated CID assertions first failed against the old generator with the expected mismatch; all 13 CID tests then passed with the new generator.
 - All pre-commit checks passed, including the complete unit tier, docs build, image-lock checks and lint. No production code changed and no remote services were used.
+
+## Outcome
+
+Shipped as StargazerBio/stargazer#193 (d761a1a2): the CID test fixture generates its 45,613,057 bytes in one SHAKE-256 call and the two pinned tree CIDs are recomputed.
+
+Verified by running Kubo 0.43.1 independently, which produced both pinned CIDs. Both updated assertions failed against the old generator and all 13 CID tests pass with the new one. Fixture setup measured 0.63 s before and 0.08 s after, so the 2.4 s estimate in this ticket was not reproduced. The full pre-commit run passed.
+
+Nothing is left.
 
 Related: [[board]].

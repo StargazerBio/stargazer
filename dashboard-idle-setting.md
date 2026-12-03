@@ -1,6 +1,6 @@
 ---
 title: dashboard-idle-setting
-status: review
+status: done
 priority: normal
 created: 2026-11-29
 pr: 72
@@ -62,5 +62,13 @@ Infra PR: https://github.com/StargazerBio/infra/pull/72, commits `61b182a` and `
 - Union `u-pryce`: the admin API accepted 90 minutes, and a redeploy preserved 5400 seconds with the app active (revision 2811). The timeout was reset to 60 minutes afterwards so the next browser save of 90 exercises the pod's update permission. Live test runs: `[]`.
 - Final-range devbox check: served input has max=60; submitting 61 with a save interval returns 400 without storing either; saving 60 applies 3600 seconds. Test timeout restored to 60. The 5–60 minute branch is redeployed to the Union test dashboard too.
 - Union browser check passed as the owner: saved 45 minutes from Settings and saw the success message; live period became 2700 seconds (revision 2839). The open page remained usable and reloaded successfully. Redeploy preserved 2700 seconds with the app active (revision 2848); the browser loaded final version `2026.11.30-396a4fd` and Settings still showed 45. Notebook settings stayed at save interval 5 seconds and idle time 30 minutes. Teardown stopped no apps and live runs were `[]`; the dashboard stays available. PR is ready for review.
+
+## Outcome
+
+Shipped as StargazerBio/infra#72 (c51dc675): owners choose how long their dashboard stays warm in Settings, from 5 to 60 minutes (default 60); saving applies it to the live app, and redeploys keep the live period.
+
+Verified with 492 Python tests, Ruff, and a devbox drive that saved 45 minutes and confirmed 2700 seconds before and after a redeploy; 61 is refused and 60 applies. On the Union test account `u-pryce` the owner saved 45 minutes from the Settings modal, the live period became 2700 seconds, and it survived a redeploy. Teardown left no live runs.
+
+Nothing is left.
 
 Related: [[board]], [[dashboard-settings]], [[notebook-scaledown-setting]]

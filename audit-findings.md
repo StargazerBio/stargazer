@@ -1,6 +1,6 @@
 ---
 title: Fix SDK audit findings
-status: review
+status: done
 priority: high
 created: 2026-12-01
 pr: 192
@@ -47,5 +47,13 @@ PR: https://github.com/StargazerBio/stargazer/pull/192, commit `93a05cb9`.
 - Assets and Execution tutorials exported successfully. The execution export used a temporary local-persistence config and a uv overlay for its header's matplotlib dependency. All three persisted JSON summaries matched the expected sample/organism counts, index metadata and CIDs.
 - Actual MCP stdio upload → `samtools_faidx` → download returned a typed storage record and `chrT\t4\t6\t4\t5\n` with the correct companion link.
 - No Union, Pinata or DSQL calls. No apps started, no live test runs left; the temporary port-forward was stopped.
+
+## Outcome
+
+Shipped as StargazerBio/stargazer#192 (77e00446): the audit's storage, typed metadata, bundle registration, BWA status, VQSR companion selection, MCP execution and logging defects are fixed, with the duplicated execution paths consolidated and the docs corrected.
+
+Verified with all pre-commit hooks including the unit tier, 22 GATK/general and 12 scRNA task-image tests, 20 Postgres tests, 2 devbox tests, both tutorial notebooks exported against an isolated store, and an MCP stdio upload, `samtools_faidx` and download round trip. The VQSR regression failed on the original code and passes now. No Union, Pinata or DSQL calls were made.
+
+Left: the blob-versus-record identity decision is [[asset-record-identity]] and the runtime proxy restructuring is [[runtime-proxy-responsibilities]]. The README's full-provenance wording needs author review.
 
 Related: [[board]], [[asset-record-identity]], [[runtime-proxy-responsibilities]]

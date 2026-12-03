@@ -1,6 +1,6 @@
 ---
 title: Hide external agent setup in notebooks
-status: review
+status: done
 priority: normal
 created: 2026-11-30
 pr: 191
@@ -337,5 +337,13 @@ Linux startup tests with source overlays, not a live Union broker validation.
 No running user notebook was changed or restarted.
 Both follow-up commits passed repository checks: a4d1a8c registers terminal
 Claude MCP, and 2015430 persists its root configuration.
+
+## Outcome
+
+Shipped as StargazerBio/stargazer#191 (851513d7): marimo's external Agents tab is hidden, the abbreviated AGENTS.md is seeded in the notebook folder with CLAUDE.md importing it, the Stargazer MCP server is registered for terminal Claude, and ~/.claude.json persists in the notebook volume.
+
+Verified in Linux containers with the real Pi and Claude Code loaders and synthetic loopback providers: instruction loading through a broker-style symlink, the MCP connection, and session and preference persistence across container replacement each failed before the fix and pass after. Real marimo reported external_agents=false. All 36 proxy tests and the repository commit checks passed.
+
+Left: no release image was built and no live Union broker mount was tested, and the Agents tab was not inspected visually. The changes reach users with the next released notebook image and a notebook restart.
 
 Related: [[board]], [[pi-notebooks]]

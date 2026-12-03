@@ -1,6 +1,6 @@
 ---
 title: Report notebook SDK failures through the workspace publishing bot
-status: review
+status: done
 priority: normal
 created: 2026-12-02
 pr: 197
@@ -80,5 +80,13 @@ issue exists. Use synthetic public text and close that verification issue.
 The task image must be a normal Flyte image with the SDK and MCP extra; the
 notebook image's Docker entrypoint starts a notebook server when used as a task.
 
+
+## Outcome
+
+Shipped as StargazerBio/stargazer#197 (d6ead7b0) and StargazerBio/infra#77 (8b6fafd): the notebook MCP gains prepare_issue_report and submit_issue_report, and the dashboard accepts reports on POST /issues, creating them as the stargazer-workspaces App.
+
+Verified with the SDK unit tier (335 passed) and the dashboard unit tier (503 passed), an independent review with no actionable findings, and a local drive of the real MCP client through an HTTPS dashboard to the GitHub transport (token exchange, JWT signature checks, issue creation and duplicate retry), with Union and GitHub substituted. On the hosted test account the signed project token reached request validation (HTTP 422).
+
+Left: live bot submission was not verified before merge. The App could not obtain an installation token for the SDK repository (dashboard HTTP 503), so no bot-authored issue has been created. Check the installation's selected repositories and the dashboard's stored App credential, then run the hosted submit-and-retry check from the recipe above. Deploy the dashboard endpoint before rolling out the SDK.
 
 Related: [[board]]

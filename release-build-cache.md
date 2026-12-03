@@ -1,6 +1,6 @@
 ---
 title: Build release images natively and reuse dependency layers
-status: review
+status: done
 priority: normal
 created: 2026-11-30
 pr: 190
@@ -63,5 +63,13 @@ The first warm attempt excluded the SDK and inadvertently omitted some notebook
 packages. Full offline installation caught it; normal warm-script installation
 was restored. Only the MCP dependency layer skips the SDK. All probe containers
 removed themselves; no test image was published or tenant app launched.
+
+## Outcome
+
+Shipped as StargazerBio/stargazer#190 (7612e83a): release images build on native AMD64 and ARM64 runners in parallel with per-architecture caches, then the release and latest tags are assembled, and dependency inputs sit in a separate Docker stage so source edits and version bumps reuse the expensive layers.
+
+Verified with 316 unit tests, Ruff, actionlint, commit hooks and an independent review. Both architectures were built locally and smoke-tested; a source edit with a version bump rebuilt ARM64 in 3.5 s with the dependency and warming layers cached.
+
+Left: the native runner orchestration and the combined registry publication are only linted and reviewed, and need a release run to confirm. The 3.5 s figure is a warmed local rebuild, not CI duration.
 
 Related: [[board]], [[release-2026-11-30]], [[pi-notebooks]]
