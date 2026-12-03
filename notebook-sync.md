@@ -1,8 +1,9 @@
 ---
 title: notebook-sync
-status: doing
+status: review
 priority: normal
 created: 2026-12-03
+pr: 80
 ---
 
 Once a workspace notebook is published, its tile's Publish becomes
@@ -51,15 +52,32 @@ push or pull, since a pull can retitle the tile.
 
 Pieces:
 
-- [ ] Infra: `sync()` in `app/community_notebooks.py`, `/workspace/sync`
+- [x] Infra: `sync()` in `app/community_notebooks.py`, `/workspace/sync`
       in `app/workspace.py`, Sync on `_tile.html`, the conflict choice in
       `dashboard.html`; unit tests against the fake GitHub for each case.
-- [ ] Infra docs: `docs/architecture/app.md` (Publishing Notebooks) and
+- [x] Infra docs: `docs/architecture/app.md` (Publishing Notebooks) and
       `.claude/reference/architecture/app_internals.md`.
-- [ ] Stargazer's `docs/architecture/notebook.md` Sharing Notebooks: Sync
+- [x] Stargazer's `docs/architecture/notebook.md` Sharing Notebooks: Sync
       after publishing.
-- [ ] Verified on the tenant as the test account: publish, push an edit,
+- [x] Verified on the tenant as the test account: publish, push an edit,
       pull a commit made on the branch, the conflict choice, and a push
       after the PR closed opening a new one.
+
+Infra PR 80; Stargazer docs PR 200, to merge after infra 80 deploys.
+
+## Verification recipe
+
+On the tenant as the test account, with the branch's dashboard deployed
+(infra `verify-dashboard`): create a workspace notebook, publish it as
+`test/<name>`, then drive Sync: nothing changed (`current`), a gear edit
+(`pushed`, a commit on the same PR), a `gh api -X PUT .../contents/<path>`
+commit on `publish/test/<name>` (`pulled`, then `current`), both changed
+(the dialog; Keep mine pushes, Take GitHub's pulls), a remote edit while
+running in edit mode (409), and after `gh pr close` a local edit (`pushed`,
+a new PR). Close every PR with `--delete-branch`, unpublish and delete the
+notebook, and run teardown.
+
+Ran 2026-12-03: all seven passed (community-notebooks PRs 19 and 20,
+closed, branch deleted). A merged PR is covered by unit tests only.
 
 Related: [[board]], [[publish-as-pr]], [[workspace-git]], [[ruleset-app-bypass]]
