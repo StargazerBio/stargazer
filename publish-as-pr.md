@@ -1,6 +1,6 @@
 ---
 title: publish-as-pr
-status: review
+status: done
 priority: normal
 created: 2026-12-03
 pr: 79
@@ -36,8 +36,7 @@ Pieces:
       `.claude/reference/architecture/app_internals.md`.
 - [x] Verified on the tenant as the test account.
 - [ ] After the new dashboard is deployed to every user, remove the App's
-      bypass from ruleset `28642702`. Until then, deployed dashboards
-      still commit to `main` through it.
+      bypass from ruleset `28642702`: ticket [[ruleset-app-bypass]].
 - [x] Stargazer's `docs/architecture/notebook.md` Sharing Notebooks:
       review, Publish as a PR, and the fork workflow. Stargazer PR 199,
       to merge after this deploys.
@@ -45,4 +44,22 @@ Pieces:
       here. READMEs are the user's to edit: the drift is listed in
       community-notebooks PR 11's description.
 
-Related: [[board]], [[publish-to-git]], [[notebooks-in-git]], [[workspace-git]]
+## Outcome
+
+Shipped in infra PR 79 (merge 69ca086d): Publish, Republish and Unpublish
+open PRs into `main` of `community-notebooks` as the App, Unpublish during
+review closes the publish PR, and the tile reads "Submitted as". Stargazer
+PR 199 (merge 4620d231) documents review, Publish as a PR and the fork
+workflow in `docs/architecture/notebook.md`.
+
+Verified with infra's unit tier (516 passed) and on the tenant as the test
+account: publish, republish into the open PR, a reset branch after close,
+and unpublish closing a PR in review (community-notebooks PRs 13 to 16,
+closed with their branches deleted). The deletion PR for a file already on
+`main` is covered by unit tests only.
+
+Left: the App's bypass on `main` until every dashboard runs the new code
+([[ruleset-app-bypass]]), and the community-notebooks README's Publish
+paragraph, which is the user's to edit.
+
+Related: [[board]], [[ruleset-app-bypass]], [[publish-to-git]], [[notebooks-in-git]], [[workspace-git]]
