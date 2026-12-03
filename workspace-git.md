@@ -41,14 +41,14 @@ share a branch or a PR.
 Pieces that ship as their own PRs become tickets of their own when this
 moves to `backlog`.
 
-- [ ] **Protect `main` on `community-notebooks`.** A ruleset on the
-      default branch: changes through PRs, 1 approval from a code owner,
-      the `layout` check required, no force-push or deletion. Bypass for
-      org admins and the `stargazer-workspaces` App, so Publish's direct
-      commits keep working. `.github/CODEOWNERS` names the maintainers,
-      since collaborators with write access can otherwise merge. `main`
-      had no protection or rulesets when checked on 2026-12-03, though
-      [[notebooks-in-git]] set some up on 2026-11-03.
+- [x] **Protect `main` on `community-notebooks`.** Ruleset `28642702`
+      (2026-12-03) on the default branch: changes through PRs, 1 approval
+      from a code owner, stale approvals dismissed on push, the `layout`
+      check required, no force-push or deletion. Org admins and the
+      `stargazer-workspaces` App bypass it, so Publish's direct commits
+      keep working. `.github/CODEOWNERS` naming the maintainers is
+      community-notebooks PR 11. Until it merges, any approval counts.
+      Publish under the bypass hasn't been run since the ruleset went on.
 - [ ] **Connect GitHub in the dashboard (infra).** Settings offers Connect
       GitHub: the App's user authorization flow, a callback route, and the
       user's GitHub login and refresh token stored in their project. Only
