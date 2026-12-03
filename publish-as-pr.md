@@ -1,8 +1,9 @@
 ---
 title: publish-as-pr
-status: doing
+status: review
 priority: normal
 created: 2026-12-03
+pr: 79
 ---
 
 The dashboard's Publish, Republish and Unpublish commit straight to `main`
@@ -22,16 +23,18 @@ reaches `main`, and no bypass for the App.
 - **Unpublish** opens a PR from `unpublish/<domain>/<slug>` that deletes
   the file. The file must be on `main` (404 otherwise), and the owners check
   is unchanged.
-- **The tile** links to the PR it opened. The dialogs say a maintainer
+- **Unpublish during review** closes the open publish PR, and the notebook
+  stops being published.
+- **The tile** reads "Submitted as <path>" and links to the PR it opened. The dialogs say a maintainer
   reviews each change before it appears in the repo.
 
 Pieces:
 
-- [ ] Infra: `app/community_notebooks.py`, the routes and tile in
+- [x] Infra: `app/community_notebooks.py`, the routes and tile in
       `app/workspace.py`, the dialogs, unit tests against the fake GitHub.
-- [ ] Infra docs: `docs/architecture/app.md` (Publishing Notebooks) and
+- [x] Infra docs: `docs/architecture/app.md` (Publishing Notebooks) and
       `.claude/reference/architecture/app_internals.md`.
-- [ ] Verified on the tenant as the test account.
+- [x] Verified on the tenant as the test account.
 - [ ] After the new dashboard is deployed to every user, remove the App's
       bypass from ruleset `28642702`. Until then, deployed dashboards
       still commit to `main` through it.
