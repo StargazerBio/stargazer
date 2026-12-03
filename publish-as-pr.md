@@ -39,6 +39,7 @@ Pieces:
       "Publishing is a commit … There's no review"). A small doc edit for
       the next Stargazer PR.
 - [ ] community-notebooks README's Publish paragraph says it's committed
-      here. This rides on community-notebooks PR 11.
+      here. READMEs are the user's to edit: the drift is listed in
+      community-notebooks PR 11's description.
 
 Related: [[board]], [[publish-to-git]], [[notebooks-in-git]], [[workspace-git]]
