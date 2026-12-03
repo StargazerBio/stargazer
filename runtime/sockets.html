@@ -29,6 +29,33 @@
 <script>
 (function () {
   if (window.__sgSockets) return; window.__sgSockets = true;
+  var initialInstance = '__SG_INSTANCE__';
+  var checking = false, restarted = false;
+  async function checkInstance() {
+    if (checking || restarted || document.hidden) return;
+    checking = true;
+    try {
+      var response = await fetch('/__sg__/instance', {cache: 'no-store', credentials: 'same-origin'});
+      if (!response.ok || !(response.headers.get('content-type') || '').includes('application/json')) return;
+      var data = await response.json();
+      if (!data.instance || data.instance === initialInstance) return;
+      restarted = true;
+      var banner = document.createElement('div');
+      banner.setAttribute('role', 'alert');
+      banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:16px;background:#fff3cd;color:#332701;box-shadow:0 2px 8px #0003';
+      var message = document.createElement('span');
+      message.textContent = 'Your notebook restarted. Remote workflows continue running. Copy any unsaved edits, then reload to reconnect. ';
+      var reload = document.createElement('button');
+      reload.textContent = 'Reload notebook';
+      reload.onclick = function () { location.reload(); };
+      banner.append(message, reload);
+      document.body.appendChild(banner);
+    } catch (error) {
+      // A network or sign-in failure says nothing about server identity.
+    } finally { checking = false; }
+  }
+  setInterval(checkInstance, 10000);
+  document.addEventListener('visibilitychange', checkInstance);
   var Native = window.WebSocket;
   // A minute inside the contract's 20-minute timeout leaves room for the
   // retry after a failed handover.
@@ -178,6 +205,7 @@
         this._resume(ROTATE_MS);
         return;
       }
+      checkInstance();
       clearTimeout(this._timer);
       if (this._next) {
         var next = this._next;

@@ -82,6 +82,10 @@ class MyOutput(Asset):
 
 ## Workflow pattern
 
+The complete workflow is the notebook's main run. Submit one parent workflow through `dispatch()`; put dependent steps and bounded fan-out inside it, then use cells to render its stored outputs. Tasks stay independently callable and verifiable. Keep orchestration resource requests small enough for children to run, and bound concurrent nested workflows so waiting parents cannot fill every action slot. Human review may start a separate refinement workflow.
+
+Hosted notebooks default to **Resume latest workflow**, which recovers the journaled run with its original settings after a restart. **On the cluster** applies current code and inputs; identical requests reuse their named execution. Pass a new `execution_key` to `dispatch` to deliberately repeat an execution, including a failed one. Display the workflow as the primary analysis; use direct task calls for focused checks.
+
 Workflows are just tasks that call other tasks. No separate decorator.
 
 ```python

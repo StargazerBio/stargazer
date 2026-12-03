@@ -97,6 +97,7 @@ import json
 import os
 import sys
 import tomllib
+import uuid
 from contextlib import asynccontextmanager, suppress
 from functools import cache
 from pathlib import Path
@@ -171,7 +172,12 @@ _STRIPPED_HEADERS = {"host", "cookie"}
 # real HTML/JS tooling instead of living as a Python string. Read once at
 # import. In the image it's baked next to this module (runtime/Dockerfile), so
 # resolving it relative to __file__ works both in-repo and in-pod.
-_SOCKETS_INJECTION = (Path(__file__).parent / "sockets.html").read_bytes()
+_INSTANCE = uuid.uuid4().hex
+_SOCKETS_INJECTION = (
+    (Path(__file__).parent / "sockets.html")
+    .read_bytes()
+    .replace(b"__SG_INSTANCE__", _INSTANCE.encode())
+)
 
 # Spliced into every page once the manifest has refused a write, so a user who
 # is still typing sees that it no longer saves. A fixed fragment: the proxy
@@ -689,6 +695,16 @@ asgi_app.add_middleware(_TokenGate)
 # ---------------------------------------------------------------------------
 
 
+@asgi_app.get("/__sg__/instance")
+async def server_instance() -> Response:
+    """Identify this process without caching, behind the notebook's token gate."""
+    return Response(
+        json.dumps({"instance": _INSTANCE}),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @asgi_app.get("/__sg__/dashboard")
 async def dashboard_redirect() -> Response:
     """Redirect back to the owner's dashboard (`STARGAZER_ADMIN_URL`).
@@ -1040,6 +1056,7 @@ async def http_proxy(request: Request, path: str) -> Response:
         out_headers = {
             k: v for k, v in resp.headers.items() if k.lower() not in forbidden
         }
+        out_headers["cache-control"] = "no-store"
         return Response(
             content=content, status_code=resp.status_code, headers=out_headers
         )

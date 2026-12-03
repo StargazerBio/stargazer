@@ -227,8 +227,11 @@ def _():
         """
         ## 4. Workflow
 
-        A workflow is just a task that calls other tasks. Fan out with
-        `asyncio.gather`; chain tasks by awaiting them in sequence.
+        The workflow is the complete analysis the notebook runs. Its tasks
+        remain independently runnable for focused checks. Put every dependent
+        step here so a remote analysis continues if the notebook restarts.
+        Bound parallel work with `asyncio.gather`; chain dependent tasks by
+        awaiting them in sequence.
         """
     )
 
@@ -254,7 +257,10 @@ def _():
 
                 **On this machine** runs the workflow in the notebook's
                 own process. **On the cluster** submits it as a run and
-                waits for it to finish.
+                waits for it to finish. **Resume latest workflow** reconnects
+                to its original execution and settings after a restart.
+                A new `execution_key` in the dispatch call deliberately starts
+                another execution with the same inputs.
                 """
             ),
             where,

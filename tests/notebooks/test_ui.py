@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import flyte
 import flyte._initialize as flyte_init
 import marimo as mo
+import pytest
 from flyte._initialize import get_init_config, init_config_context
 from flyte._internal.resolvers.default import DefaultTaskResolver
 
@@ -46,9 +47,25 @@ def _remote_run(stored, waited=None):
         return {name: kind(stored) for name, kind in types.items()}
 
     return SimpleNamespace(
+        url="https://console/runs/test",
         wait=SimpleNamespace(aio=wait),
         typed_outputs=SimpleNamespace(aio=typed_outputs),
     )
+
+
+@pytest.fixture(autouse=True)
+def durable_store(monkeypatch, tmp_path):
+    """Keep execution journals isolated and default remote lookup to absent."""
+    from connectrpc.code import Code
+    from connectrpc.errors import ConnectError
+    from flyte.remote import Run
+
+    async def missing(name):
+        """Only a missing remote execution permits a new submission."""
+        raise ConnectError(Code.NOT_FOUND, "missing")
+
+    monkeypatch.setenv("STARGAZER_STORE_ROOT", str(tmp_path / "store"))
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=missing))
 
 
 def _record_modes(monkeypatch, runner_for):
@@ -164,7 +181,9 @@ async def _bundle_root_of(monkeypatch, task, root):
     )
     where = mo.ui.radio(options=run_location().options, value="On the cluster")
     with init_config_context(get_init_config().replace(root_dir=root)):
-        await dispatch(where, task, ref=None)
+        await dispatch(
+            where, task, ref=Reference(path="s3://bucket/tiny.fa", build="tiny")
+        )
     return roots
 
 
@@ -206,3 +225,149 @@ async def test_dispatch_keeps_an_initialization_already_made(monkeypatch):
     await dispatch(run_location(), add_one, x=1)
 
     assert get_init_config().project == "my-own-project"
+
+
+async def test_remote_dispatch_recovers_after_wait_is_interrupted(
+    monkeypatch, tmp_path
+):
+    """A fresh caller reuses the accepted run, including its typed output."""
+    import asyncio
+
+    from connectrpc.code import Code
+    from connectrpc.errors import ConnectError
+    from flyte.remote import Run
+
+    monkeypatch.setenv("STARGAZER_STORE_ROOT", str(tmp_path / "store"))
+    monkeypatch.setenv("SG_NOTEBOOK_PATH", str(tmp_path / "analysis.py"))
+    (tmp_path / "analysis.py").write_text("# analysis\n")
+    accepted = {}
+    submissions = []
+    interrupted = True
+
+    async def lookup(name):
+        """The backend retains accepted runs across notebook processes."""
+        if name not in accepted:
+            raise ConnectError(Code.NOT_FOUND, "missing")
+        return accepted[name]
+
+    async def wait():
+        """Simulate eviction while the notebook waits for a surviving run."""
+        nonlocal interrupted
+        if interrupted:
+            interrupted = False
+            raise asyncio.CancelledError
+
+    def runner(mode=None, name=None, **kwargs):
+        """Accept a named submission and return its remote handle."""
+
+        async def submit(task, **inputs):
+            submissions.append(name)
+            handle = _remote_run("7")
+            handle.name = name
+            handle.url = "https://console/runs/" + str(name)
+            handle.wait = SimpleNamespace(aio=wait)
+            accepted[name] = handle
+            return handle
+
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    import pytest
+
+    with pytest.raises(asyncio.CancelledError):
+        await dispatch(where, add_one, x=1)
+    assert await dispatch(where, add_one, x=1) == 7
+    assert len(submissions) == 1
+    records = list((tmp_path / "store").glob("users/local/notebook-runs/nb-*.json"))
+    assert len(records) == 1
+    import json
+
+    assert json.loads(records[0].read_text())["run_name"] == submissions[0]
+    assert await dispatch(where, add_one, execution_key="repeat", x=1) == 7
+    assert len(set(submissions)) == 2
+
+
+async def test_resume_uses_journal_when_widgets_restore_defaults(monkeypatch):
+    """An accepted run is recovered even when the reopened widget has another value."""
+    from connectrpc.code import Code
+    from connectrpc.errors import ConnectError
+    from flyte.remote import Run
+
+    accepted = {}
+    submitted = []
+
+    async def lookup(name):
+        if name not in accepted:
+            raise ConnectError(Code.NOT_FOUND, "missing")
+        return accepted[name]
+
+    def runner(mode=None, name=None, **kwargs):
+        async def submit(task, **inputs):
+            submitted.append(inputs)
+            accepted[name] = _remote_run(str(inputs["x"] + 1))
+            return accepted[name]
+
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    remote = mo.ui.radio(options=run_location().options, value="On the cluster")
+    resume = mo.ui.radio(options=run_location().options, value="Resume latest workflow")
+    assert await dispatch(remote, add_one, x=6) == 7
+    assert await dispatch(resume, add_one, x=0) == 7
+    assert submitted == [{"x": 6}]
+
+
+async def test_lost_submission_response_recovers_without_another_launch(monkeypatch):
+    """Backend acceptance is authoritative when its response never reaches the notebook."""
+    from connectrpc.code import Code
+    from connectrpc.errors import ConnectError
+    from flyte.remote import Run
+
+    accepted = {}
+    submissions = []
+
+    async def lookup(name):
+        if name not in accepted:
+            raise ConnectError(Code.NOT_FOUND, "missing")
+        return accepted[name]
+
+    def runner(mode=None, name=None, **kwargs):
+        async def submit(task, **inputs):
+            submissions.append(name)
+            accepted[name] = _remote_run("7")
+            raise ConnectError(Code.UNAVAILABLE, "response lost")
+
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    remote = mo.ui.radio(options=run_location().options, value="On the cluster")
+    with pytest.raises(ConnectError, match="response lost"):
+        await dispatch(remote, add_one, x=6)
+    assert await dispatch(remote, add_one, x=6) == 7
+    assert len(submissions) == 1
+
+
+def test_local_input_bytes_and_names_both_affect_execution_identity(tmp_path):
+    """Different observable file inputs never share an execution accidentally."""
+    from flyte.io import File
+
+    from stargazer.notebooks.runs import _input_identity
+
+    path = tmp_path / "reads.fq"
+    path.write_text("AAA")
+    first = _input_identity(File(path=str(path), name="sample-A"))
+    assert first != _input_identity(File(path=str(path), name="sample-B"))
+    before = _input_identity(path)
+    path.write_text("CCC")
+    assert before != _input_identity(path)
+    assert first != _input_identity(File(path=str(path), name="sample-A"))
+
+
+def test_hosted_notebook_defaults_to_recovery(monkeypatch):
+    """Reloading a hosted notebook never silently changes a cluster run to local."""
+    monkeypatch.setenv("SG_NOTEBOOK_PATH", "/workspace/analysis.py")
+    assert run_location().value == "resume"

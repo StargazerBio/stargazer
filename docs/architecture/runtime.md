@@ -93,3 +93,5 @@ Who writes when: a pod in edit mode writes the manifest only while it has the no
 The MCP server can submit public SDK issue reports through the dashboard at
 `STARGAZER_ADMIN_URL`, authenticating with the notebook project’s existing Union
 API key. GitHub credentials stay in the dashboard; see [MCP issue reporting](mcp-server.md#issue-reporting).
+
+A page is bound to the proxy process that served it. An authenticated, uncached process-identity check detects a replacement pod and displays a reload action, with a reminder to copy unsaved edits. The browser does not reload automatically. HTML responses are uncached so a reload obtains the new editor session. Authentication and network failures do not imply a restart. Remote workflow recovery is described in [Notebooks](notebook.md).
