@@ -9,6 +9,7 @@ App credential and fixes the destination repository.
 spec: [docs/architecture/mcp-server.md](../architecture/mcp-server.md)
 """
 
+import asyncio
 import os
 import platform
 from importlib.metadata import PackageNotFoundError, version
@@ -83,8 +84,9 @@ async def _dashboard_headers() -> dict[str, str]:
             endpoint=endpoint,
             cfg_store=RemoteClientConfigStore(endpoint),
         )
-        await auth.refresh_credentials()
-        headers = await auth.get_auth_headers()
+        async with asyncio.timeout(30):
+            await auth.refresh_credentials()
+            headers = await auth.get_auth_headers()
     except Exception:
         raise ToolError(
             "Could not authenticate to the dashboard with the notebook's project credential."
