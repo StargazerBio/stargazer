@@ -67,3 +67,20 @@ These work, but the guarantees above don't cover them:
 - **An unlocked notebook header.** Its cluster image can resolve differently from one build to the next, so the header alone doesn't pin what a run gets.
 - **An SDK task run on this machine** gets the versions your header resolved, not the ones its domain's lock pins. The cluster's run is the reproducible one.
 - **A tool with no build for your machine.** Run its tasks on the cluster, or open the notebook in the Stargazer image.
+
+## Reattach to a remote workflow
+
+Each remote dispatch displays its run link before waiting. Hosted submissions carry a `stargazer-notebook` label, so the run can also be found in the run list. After reopening a notebook, choose **On the cluster** and attach to that explicit run name; its original inputs apply:
+
+```python
+result = await dispatch(where, my_workflow, run_name="existing-run-name")
+```
+
+To recover a failed run, use Flyte’s recovery operation, which creates a new run using the recorded code and inputs and reuses succeeded actions:
+
+```python
+recovered = await flyte.rerun.aio("failed-run-name", recover=True)
+result = await dispatch(where, my_workflow, run_name=recovered.name)
+```
+
+An ordinary dispatch without `run_name` always submits a new execution. Flyte handles reuse and recovery within its own run and task mechanisms.

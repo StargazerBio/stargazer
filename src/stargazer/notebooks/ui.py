@@ -35,28 +35,22 @@ from pathlib import Path
 import flyte
 import marimo as mo
 from flyte._initialize import get_init_config, init_config_context, is_initialized
+from flyte.remote import Run
 
 from stargazer.config import init_flyte
 from stargazer.execution import collect_outputs
 from stargazer.images import _checkout
-from stargazer.notebooks.runs import submit
 
 
 def run_location() -> mo.ui.radio:
-    """Choose local execution, remote submission or durable workflow recovery.
+    """The control for where a notebook's runs go, starting on this machine.
 
-    Hosted notebooks start in recovery mode; local notebooks start locally.
-    Recovery uses the original run settings instead of restored widget defaults.
+    Its value is the Flyte run mode the choice stands for, which is what
+    `dispatch` passes on.
     """
     return mo.ui.radio(
-        options={
-            "On this machine": "local",
-            "On the cluster": "remote",
-            "Resume latest workflow": "resume",
-        },
-        value="Resume latest workflow"
-        if os.environ.get("SG_NOTEBOOK_PATH")
-        else "On this machine",
+        options={"On this machine": "local", "On the cluster": "remote"},
+        value="On this machine",
         inline=True,
         label="Run",
     )
@@ -67,7 +61,7 @@ async def dispatch(
     task: flyte.TaskTemplate,
     /,
     *,
-    execution_key: str = "default",
+    run_name: str | None = None,
     **inputs,
 ):
     """Run `task` with `inputs` where `location` says, and return its output.
@@ -81,15 +75,22 @@ async def dispatch(
     every task it calls, runs in this process, so the notebook's environment
     has to hold what they import and the tools they call.
 
-    Remote executions reattach after a restart when code, inputs and execution_key
-    match. Set a new execution_key to deliberately repeat an execution, including
-    a failed one. The run ID is journaled before submission.
+    Set run_name to attach to an existing remote execution using Run.get; omit
+    task inputs when attaching, since the execution keeps its original inputs.
+    New submissions remain ordinary Flyte runs. Recover failed runs with
+    flyte.rerun(run_name, recover=True), then attach to the returned run name.
 
     The first dispatch in a process that hasn't initialized Flyte calls
     `init_flyte()`, so a notebook needn't; one that has keeps its own.
     """
     if not is_initialized():
         init_flyte()
+    if run_name is not None:
+        if location.value != "remote" or inputs:
+            raise ValueError("To attach, choose On the cluster and omit task inputs.")
+        run = await Run.get.aio(run_name)
+        mo.output.append(mo.md(f"[View workflow run]({run.url})"))
+        return next(iter((await collect_outputs(run, task)).values()))
     if location.value == "local":
         runner = flyte.with_runcontext(mode="local")
         run = await runner.run.aio(task, **inputs)
@@ -101,21 +102,13 @@ async def dispatch(
         get_init_config() if root is None else get_init_config().replace(root_dir=root)
     )
     with init_config_context(config):
-        run = await submit(
-            task, inputs, root, execution_key, resume_latest=location.value == "resume"
-        )
-    if location.value == "resume":
-        mo.output.append(
-            mo.md(
-                "Resuming the latest workflow with its original settings. Choose **On the cluster** to apply the current settings."
-            )
+        notebook = os.environ.get("SG_NOTEBOOK_PATH")
+        labels = {"stargazer-notebook": Path(notebook).stem[:63]} if notebook else None
+        run = await flyte.with_runcontext(mode="remote", labels=labels).run.aio(
+            task, **inputs
         )
     mo.output.append(mo.md(f"[View workflow run]({run.url})"))
     outputs = await collect_outputs(run, task)
-    if set(outputs) != set(task.native_interface.outputs):
-        raise RuntimeError(
-            f"The workflow did not produce its declared outputs. See {run.url}"
-        )
     return next(iter(outputs.values()))
 
 

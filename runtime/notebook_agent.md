@@ -82,9 +82,7 @@ class MyOutput(Asset):
 
 ## Workflow pattern
 
-The complete workflow is the notebook's main run. Submit one parent workflow through `dispatch()`; put dependent steps and bounded fan-out inside it, then use cells to render its stored outputs. Tasks stay independently callable and verifiable. Keep orchestration resource requests small enough for children to run, and bound concurrent nested workflows so waiting parents cannot fill every action slot. Human review may start a separate refinement workflow.
-
-Hosted notebooks default to **Resume latest workflow**, which recovers the journaled run with its original settings after a restart. **On the cluster** applies current code and inputs; identical requests reuse their named execution. Pass a new `execution_key` to `dispatch` to deliberately repeat an execution, including a failed one. Display the workflow as the primary analysis; use direct task calls for focused checks.
+Submit one complete parent workflow from the notebook; its cells collect inputs and render outputs. Tasks remain independently runnable. Flyte owns child-action replay and recovery. Use `Run.get(name)` to attach to an existing execution and `flyte.rerun(name, recover=True)` to recover a failed run. Keep orchestration resources small enough to leave capacity for child tasks.
 
 Workflows are just tasks that call other tasks. No separate decorator.
 
