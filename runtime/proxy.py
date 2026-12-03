@@ -85,6 +85,12 @@ Reserved paths the proxy handles itself instead of forwarding:
 While marimo is still starting, a browser request gets a small self-refreshing
 "Starting your notebook…" page instead of an error.
 
+**Stale pages.** Marimo rejects a page's old server token after a restart with
+401 and `{"error": "Invalid server token"}`. The proxy marks that response with
+`X-Stargazer-Reload: true`; `session.html` offers an explicit reload, leaving
+the original error and any visible work intact. Other authentication failures
+aren't marked.
+
 It is a top-level module, not under `app/`, because a hosted pod's code
 bundle unpacks the dashboard's `app/` package into the pod's `/home/flyte`
 cwd, which would shadow it.
@@ -172,6 +178,7 @@ _STRIPPED_HEADERS = {"host", "cookie"}
 # import. In the image it's baked next to this module (runtime/Dockerfile), so
 # resolving it relative to __file__ works both in-repo and in-pod.
 _SOCKETS_INJECTION = (Path(__file__).parent / "sockets.html").read_bytes()
+_SESSION_INJECTION = (Path(__file__).parent / "session.html").read_bytes()
 
 # Spliced into every page once the manifest has refused a write, so a user who
 # is still typing sees that it no longer saves. A fixed fragment: the proxy
@@ -996,9 +1003,11 @@ async def http_proxy(request: Request, path: str) -> Response:
 
     Runs on the shared keep-alive client. Platform cookies and identity headers
     are dropped before forwarding. Only `text/html` responses are buffered —
-    the sockets script, and the refused-write banner when it applies, are
-    spliced in before `</body>` (on every page, no marimo plugin needed). Everything else — static bundles, API
-    JSON, downloads — streams through chunk-by-chunk with its original headers,
+    the socket and session scripts, and the refused-write banner when it applies,
+    are spliced in before `</body>` (on every page, no marimo plugin needed).
+    API POSTs returning JSON with status 401 are buffered to identify a stale
+    page's server token. Everything else — static bundles, API JSON, downloads —
+    streams through chunk-by-chunk with its original headers,
     so large bodies never sit in proxy memory. The raw query string passes
     through untouched (duplicate params intact). While marimo is still starting,
     browsers get a self-refreshing starting page and other callers a plain 503.
@@ -1032,7 +1041,7 @@ async def http_proxy(request: Request, path: str) -> Response:
         # headers and let Starlette recompute the length.
         content = await resp.aread()
         await resp.aclose()
-        injection = _SOCKETS_INJECTION
+        injection = _SOCKETS_INJECTION + _SESSION_INJECTION
         if _notebook is not None and _notebook.refused:
             injection += _REFUSED_BANNER
         content = content.replace(b"</body>", injection + b"</body>", 1)
@@ -1043,6 +1052,28 @@ async def http_proxy(request: Request, path: str) -> Response:
         return Response(
             content=content, status_code=resp.status_code, headers=out_headers
         )
+
+    # Marimo's skew token changes on restart. Mark only its explicit rejection,
+    # so the page can offer recovery without confusing it with a login failure.
+    if (
+        request.method == "POST"
+        and path.startswith("api/")
+        and resp.status_code == 401
+        and "application/json" in resp.headers.get("content-type", "").lower()
+    ):
+        content = await resp.aread()
+        await resp.aclose()
+        forbidden = _HOP_BY_HOP | {"content-encoding", "content-length"}
+        out_headers = {
+            k: v for k, v in resp.headers.items() if k.lower() not in forbidden
+        }
+        try:
+            stale = json.loads(content) == {"error": "Invalid server token"}
+        except ValueError:
+            stale = False
+        if stale:
+            out_headers["X-Stargazer-Reload"] = "true"
+        return Response(content=content, status_code=401, headers=out_headers)
 
     # Non-HTML: stream the raw (still-encoded) bytes through, keeping
     # content-length/content-encoding — the byte count is unchanged.

@@ -1,0 +1,37 @@
+<!-- A stale page keeps marimo's old server token after a notebook restart.
+     The proxy marks that specific rejection; login failures remain unchanged. -->
+<script>
+(function () {
+  if (window.__sgSession) return; window.__sgSession = true;
+  var nativeFetch = window.fetch;
+
+  function offerReload() {
+    if (document.getElementById('sg-session-reload')) return;
+    var banner = document.createElement('aside');
+    banner.id = 'sg-session-reload';
+    banner.setAttribute('role', 'alert');
+    banner.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;' +
+      'z-index:2147483647;max-width:560px;margin:0 auto;padding:20px;' +
+      'border:1px solid #d6a24a;border-radius:8px;background:#fff8e8;' +
+      'color:#29251e;box-shadow:0 4px 20px #0003;font:14px/1.5 system-ui,sans-serif';
+    banner.innerHTML = '<h2 style="margin:0 0 8px;font-size:18px">Your notebook restarted</h2>' +
+      '<p style="margin:0 0 16px">This tab needs to reconnect to the new session. ' +
+      'Copy any unsaved work before reloading.</p>' +
+      '<button type="button" style="padding:8px 14px;border:0;border-radius:4px;' +
+      'background:#29251e;color:#fff;font:inherit;cursor:pointer">Reload notebook</button>';
+    banner.querySelector('button').addEventListener('click', function () {
+      location.reload();
+    });
+    document.body.appendChild(banner);
+  }
+
+  window.fetch = async function () {
+    var response = await nativeFetch.apply(this, arguments);
+    if (new URL(response.url, location.href).origin === location.origin &&
+        response.status === 401 && response.headers.get('X-Stargazer-Reload') === 'true') {
+      offerReload();
+    }
+    return response;
+  };
+})();
+</script>

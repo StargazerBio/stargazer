@@ -540,6 +540,56 @@ def test_proxy_injects_the_agent_redirect_into_html(owner_client, upstream):
     assert b"no longer save" not in resp.content
 
 
+@pytest.mark.parametrize(
+    ("status", "payload", "reload"),
+    [
+        (401, {"error": "Invalid server token"}, "true"),
+        (401, {"error": "Missing server token"}, None),
+        (401, {"error": "Unauthorized"}, None),
+        (403, {"error": "Invalid server token"}, None),
+        (200, {"error": "Invalid server token"}, None),
+    ],
+)
+def test_proxy_identifies_only_a_stale_page(
+    owner_client, upstream, status, payload, reload
+):
+    """Only marimo's explicit skew rejection offers a reload; the error stays intact."""
+    upstream(lambda req: httpx.Response(status, json=payload))
+
+    resp = owner_client.post("/api/kernel/instantiate", json={})
+
+    assert resp.status_code == status
+    assert resp.json() == payload
+    assert resp.headers.get("X-Stargazer-Reload") == reload
+
+
+def test_proxy_delivers_the_reload_prompt(owner_client, upstream):
+    """The notebook page gets the recovery script before its application starts."""
+    _serve_html(upstream)
+
+    page = owner_client.get("/").content
+
+    assert page.index(b"Your notebook restarted") < page.index(b"</body>")
+
+
+@pytest.mark.parametrize("body", [b"not json", b'"Invalid server token"', b"\xff"])
+def test_proxy_preserves_other_json_unauthorized_responses(
+    owner_client, upstream, body
+):
+    """A malformed or differently shaped error still reaches the caller unchanged."""
+    upstream(
+        lambda req: httpx.Response(
+            401, content=body, headers={"content-type": "application/json"}
+        )
+    )
+
+    resp = owner_client.post("/api/kernel/instantiate", json={})
+
+    assert resp.status_code == 401
+    assert resp.content == body
+    assert "X-Stargazer-Reload" not in resp.headers
+
+
 def test_proxy_warns_on_every_page_once_the_manifest_refused_a_write(
     owner_client, upstream, monkeypatch, tmp_path
 ):

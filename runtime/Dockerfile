@@ -153,7 +153,7 @@ RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
 # The proxy is a top-level module: a hosted pod's code bundle unpacks an
 # app/ package into the working directory, which would shadow it.
 COPY runtime/proxy.py /usr/local/lib/sg_proxy.py
-COPY runtime/sockets.html /usr/local/lib/
+COPY runtime/sockets.html runtime/session.html /usr/local/lib/
 COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/
 
 # Each notebook's environment builds the SDK from /stargazer. Its source and
