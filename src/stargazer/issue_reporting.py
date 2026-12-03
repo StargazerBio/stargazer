@@ -91,9 +91,11 @@ async def _dashboard_headers() -> dict[str, str]:
         raise ToolError(
             "Could not authenticate to the dashboard with the notebook's project credential."
         ) from None
-    if headers is None:
+    if headers is None or not headers.headers:
         raise ToolError("The notebook's project credential produced no access token.")
-    return headers.headers
+    # Auth discovery can name flyte-authorization for control-plane RPCs,
+    # but Union’s app gateway accepts the same token as Authorization.
+    return {"Authorization": next(iter(headers.headers.values()))}
 
 
 async def submit(report_id: str, title: str, body: str) -> dict:

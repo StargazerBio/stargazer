@@ -44,3 +44,34 @@ def test_prepare_redacts_known_credentials_without_reading_notebook(monkeypatch)
 def test_prepare_refuses_blank_reports(title, body):
     with pytest.raises(ToolError, match="Supply an issue"):
         server.prepare_issue_report(title, body)
+
+
+async def test_project_token_uses_the_app_gateway_authorization_header(monkeypatch):
+    import base64
+    from types import SimpleNamespace
+
+    from stargazer import issue_reporting
+
+    class Authenticator:
+        """The control plane advertises a different header than the app gateway."""
+
+        def __init__(self, **kwargs):
+            pass
+
+        async def refresh_credentials(self):
+            pass
+
+        async def get_auth_headers(self):
+            return SimpleNamespace(
+                headers={"flyte-authorization": "Bearer project-jwt"}
+            )
+
+    monkeypatch.setenv(
+        "_UNION_EAGER_API_KEY", base64.b64encode(b"host:client:secret:org").decode()
+    )
+    monkeypatch.setattr(
+        issue_reporting, "ClientCredentialsAuthenticator", Authenticator
+    )
+    assert await issue_reporting._dashboard_headers() == {
+        "Authorization": "Bearer project-jwt"
+    }
