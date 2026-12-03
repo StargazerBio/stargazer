@@ -1,6 +1,6 @@
 ---
 title: explorer-sdk-entries
-status: review
+status: done
 pr: 73
 priority: low
 created: 2026-10-27
@@ -38,5 +38,9 @@ Measured 2026-12-01, infra PR [73](https://github.com/StargazerBio/infra/pull/73
 - Task chip on devbox: 23 of 37. Workflow chip on tenant: 4 of 157. Turning off Stargazer leaves 0 of 126 under the workflow filter and clears the detail card. Tasks tutorial still offers its notebook actions on both surfaces.
 - Devbox workflow listing route returned all four signatures. No devbox browser console errors.
 - Teardown: verification tabs closed, devbox dashboard confirmed STOPPED. No notebook/probe apps started; tenant notebook/probe apps stopped. Tenant dashboard kept available with its idle timer per the verification skill. No running runs in either test project or the tenant builder project. The commits after the deployed revision only fix a test and wrap a docstring.
+
+## Outcome
+
+Dropped: StargazerBio/infra#73 was closed without merging, and its branch is deleted. The dashboard explorer doesn't list SDK tasks or workflows.
 
 Related: [[board]].
