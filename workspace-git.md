@@ -9,8 +9,7 @@ Hosted notebooks, where the terminal agent edits, and local work on the same
 notebook meet only by hand today: Download the `.py`, change it, bring it
 back in through Open from GitHub or Publish. Nothing merges, and two users
 can't work on one notebook. A workspace notebook forgets where it came from
-(Open from GitHub brings in one file), and Publish commits straight to `main`
-as the App with no review.
+(Open from GitHub brings in one file), and Publish opens a PR as the App.
 
 Make `StargazerBio/community-notebooks` the shared remote. A workspace
 notebook opened from it is a git checkout in its own volume, on a branch of
@@ -31,6 +30,15 @@ share a branch or a PR.
   login was removed once already for adding consent screens in front of
   saving (ticket [[workspace-state-object-storage]]), so connecting GitHub
   is never needed to save a notebook.
+- **No pasted tokens.** GitHub's docs rule out fine-grained tokens for
+  outside collaborators on an org's repos; only classic ones work there.
+  A classic `public_repo` token can push to every public repo the user
+  can write to, by default never expires, and every notebook could read
+  it, including someone else's community notebook. The App's short-lived
+  user tokens reach only this repo.
+- **Until this ships, Publish goes through the App** (ticket
+  [[publish-as-pr]]). Branches, commits and PRs are the bot's, crediting
+  the user by name.
 - **Volumes stay.** The volume holds the working tree between sessions.
   Its commits are the crash net for uncommitted work, and git is the
   shared history. Pushing work in progress to GitHub instead would rebuild
@@ -94,8 +102,8 @@ moves to `backlog`.
   the pod expects the notebook at `/workspace/<slug>/<file>`. Either the
   checkout's root is the volume's root and the notebook path gains its
   domain folder, or the sparse checkout's file is placed at the root.
-- **Publish.** Keep it as a commit to `main` through the App's bypass for
-  users without GitHub, or have it open a PR like everyone else.
+- **Publish once git is in.** Keep the App's PRs for users without GitHub,
+  or drop Publish for users who push and open PRs from the pod.
 - **Autosave interval.** With git holding the shared history, the
   dashboard's manifest copy of a running notebook matters less. Fixing the
   commit interval at a few minutes and dropping it from Settings would
