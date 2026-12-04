@@ -720,6 +720,173 @@ async def test_a_manifest_deleted_elsewhere_stops_this_pod_writing_it(tmp_path, 
     assert "s3://b/v3" in out
 
 
+class _StubVolume:
+    """The slice of a mounted volume the save pass calls."""
+
+    def __init__(self):
+        """A volume that records which end-of-life calls were made."""
+        self.calls = []
+
+    async def abandon(self):
+        """Release without a commit."""
+        self.calls.append("abandon")
+
+    async def finalize(self, message):
+        """Commit and unmount."""
+        self.calls.append("finalize")
+        return type("Version", (), {"locator": "s3://b/final"})()
+
+    async def commit(self, message):
+        """Commit a version."""
+        self.calls.append("commit")
+        return type("Version", (), {"locator": "s3://b/auto"})()
+
+
+def _mounted(notebook, tmp_path):
+    """Give the wrapper a stub volume and an empty folder of its own, since
+    `tmp_path` also holds the test's asset store."""
+    notebook.folder = tmp_path / "mount"
+    notebook.folder.mkdir()
+    notebook.volume = _StubVolume()
+
+
+def _held(store, holder, **extra):
+    """Overwrite the manifest as a pod named `holder` would have left it."""
+    body = {"locator": "s3://b/v1", "file": "nb.py", "source": "v1", **extra}
+    if holder is not None:
+        body["holder"] = holder
+    obstore.put(store, "m.json", json.dumps(body).encode(), mode="overwrite")
+
+
+@pytest.fixture
+def pod(monkeypatch):
+    """This pod's name, with a fast poll and a short wait for a holder."""
+    monkeypatch.setenv("HOSTNAME", "pod-b")
+    monkeypatch.setenv("SG_HOLDER_WAIT_SECONDS", "5")
+    monkeypatch.setattr(proxy, "_HOLDER_POLL_SECONDS", 0.01)
+
+
+async def test_claiming_an_unheld_manifest_writes_this_pod_as_holder(tmp_path, pod):
+    """The claim keeps the notebook's version and adds the holder."""
+    store, notebook = _manifest_store(tmp_path)
+
+    manifest = await notebook._claim()
+
+    assert manifest["locator"] == "s3://b/v1"
+    assert _manifest(store) == {
+        "locator": "s3://b/v1",
+        "file": "nb.py",
+        "source": "v1",
+        "holder": "pod-b",
+    }
+
+
+async def test_a_claim_waits_for_the_holder_and_forks_what_it_left(
+    tmp_path, pod, capsys
+):
+    """Another pod's holder is waited out; the version it names is the one used."""
+    store, notebook = _manifest_store(tmp_path)
+    _held(store, "pod-a")
+
+    async def let_go():
+        await asyncio.sleep(0.1)
+        body = {"locator": "s3://b/final", "file": "nb.py", "source": "final"}
+        obstore.put(store, "m.json", json.dumps(body).encode(), mode="overwrite")
+
+    task = asyncio.create_task(let_go())
+    manifest = await notebook._claim()
+    await task
+
+    assert manifest["locator"] == "s3://b/final"
+    assert _manifest(store) == {
+        "locator": "s3://b/final",
+        "file": "nb.py",
+        "source": "final",
+        "holder": "pod-b",
+    }
+    out = capsys.readouterr().out
+    assert "pod-a" in out
+
+
+async def test_a_claim_takes_over_from_a_holder_that_never_lets_go(
+    tmp_path, pod, monkeypatch, capsys
+):
+    """After the wait the pod proceeds and becomes the holder."""
+    monkeypatch.setenv("SG_HOLDER_WAIT_SECONDS", "0.1")
+    store, notebook = _manifest_store(tmp_path)
+    _held(store, "pod-a")
+
+    await notebook._claim()
+
+    assert _manifest(store)["holder"] == "pod-b"
+    assert "took over from pod-a" in capsys.readouterr().out
+
+
+async def test_a_claim_takes_over_at_once_from_this_pods_own_name(
+    tmp_path, pod, monkeypatch
+):
+    """A holder with this pod's name is its own crashed container: no waiting."""
+    monkeypatch.setenv("SG_HOLDER_WAIT_SECONDS", "1000")
+    store, notebook = _manifest_store(tmp_path)
+    _held(store, "pod-b")
+
+    await asyncio.wait_for(notebook._claim(), timeout=2)
+
+    assert _manifest(store)["holder"] == "pod-b"
+
+
+async def test_manifest_writes_keep_the_holder_and_the_final_pass_drops_it(
+    tmp_path, pod
+):
+    """A pod holds the notebook until its last pass, which lets go after a commit."""
+    store, notebook = _manifest_store(tmp_path)
+    _mounted(notebook, tmp_path)
+    await notebook._claim()
+
+    await notebook._write_manifest("s3://b/v2", "second")
+    assert _manifest(store)["holder"] == "pod-b"
+
+    (notebook.folder / "nb.py").write_text("third")
+    await notebook.save(final=True)
+
+    assert notebook.volume.calls == ["finalize"]
+    assert _manifest(store) == {
+        "locator": "s3://b/final",
+        "file": "nb.py",
+        "source": "third",
+    }
+
+
+async def test_the_final_pass_lets_go_when_nothing_changed(tmp_path, pod):
+    """An abandoned volume still releases the holder, keeping the version it knew."""
+    store, notebook = _manifest_store(tmp_path)
+    _mounted(notebook, tmp_path)
+    await notebook._claim()
+
+    await notebook.save(final=True)
+
+    assert notebook.volume.calls == ["abandon"]
+    assert _manifest(store) == {
+        "locator": "s3://b/v1",
+        "file": "nb.py",
+        "source": "v1",
+    }
+
+
+async def test_a_refused_pod_writes_nothing_in_its_final_pass(tmp_path, pod):
+    """A manifest written elsewhere stays as it is when this pod stops."""
+    store, notebook = _manifest_store(tmp_path)
+    _mounted(notebook, tmp_path)
+    await notebook._claim()
+    other = {"locator": "s3://b/dashboard", "file": "nb.py", "source": "theirs"}
+    obstore.put(store, "m.json", json.dumps(other).encode(), mode="overwrite")
+    await notebook._write_manifest("s3://b/v2", "mine")
+
+    await notebook.save(final=True)
+
+    assert _manifest(store) == other
+
+
 def test_volume_changes_are_files_that_changed_outside_the_caches(tmp_path):
     """A new or rewritten file changes the stamp; caches and sessions don't."""
     folder = tmp_path / "notebook"

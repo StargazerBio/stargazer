@@ -26,13 +26,17 @@ notebook's folder, `/workspace/<slug>`, the directory of `SG_NOTEBOOK_PATH`.
 file name and that file's text in that version (the pod contract in the runtime
 doc has the layout). `lifespan` mounts at startup, since the process that
 mounts is the one that commits, and the launch script starts marimo once the
-notebook's file shows up in the mount. In edit mode the pod forks the latest
-version and mounts the fork read-write. Every `SG_SAVE_INTERVAL_SECONDS` (30
-by default, 0 for only at shutdown) a file under the mount that changed since
-the last commit is committed as a new version and the manifest is written to
-name it; shutdown finalizes the volume, which commits and unmounts, or, when
-nothing changed since the last commit, abandons it, so a session that only
-looked at the notebook adds no version. In run mode the pod mounts a throwaway
+notebook's file shows up in the mount. In edit mode the pod first claims the
+notebook, writing its name into the manifest as `holder`; if another pod holds
+it, the pod waits (up to `SG_HOLDER_WAIT_SECONDS`, 360 by default) for it to
+let go, since a pod still shutting down names its last version in its final
+write. Then it forks the latest version and mounts the fork read-write. Every
+`SG_SAVE_INTERVAL_SECONDS` (30 by default, 0 for only at shutdown) a file under
+the mount that changed since the last commit is committed as a new version and
+the manifest is written to name it, with the holder kept; shutdown finalizes the volume, which commits
+and unmounts, or, when nothing changed since the last commit, abandons it, so a
+session that only looked at the notebook adds no version, and writes the
+manifest without the holder either way. In run mode the pod mounts a throwaway
 fork of the latest version read-write, since the header fixes and marimo's own
 session caches write beside the notebook: it never commits or writes the
 manifest, and its edits are thrown away when the pod stops. With no
@@ -102,6 +106,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 import tomllib
 from contextlib import asynccontextmanager, suppress
 from functools import cache
@@ -413,13 +418,20 @@ def _volume_stamp(folder: Path) -> dict[str, tuple[int, int]]:
     return files
 
 
+# Seconds between reads of a manifest another pod holds.
+_HOLDER_POLL_SECONDS = 2.0
+
+
 class _NotebookVolume:
     """A workspace notebook's volume, mounted in this pod, and its manifest.
 
     `store` and `key` are the manifest's object. Built by `open()`, which
-    reads the manifest and mounts; in edit mode `save()` commits and writes
-    the manifest, and its final pass finalizes the volume or abandons it when
-    nothing changed. In run mode the mount is a throwaway fork: `save()`
+    reads the manifest and mounts; in edit mode `open()` first claims the
+    notebook by writing this pod's name into the manifest as `holder`, waiting
+    for another pod's claim to end, and `save()` commits and writes the
+    manifest, keeping the holder. Its final pass finalizes the volume or
+    abandons it when nothing changed, and writes the manifest without the
+    holder either way. In run mode the mount is a throwaway fork: `save()`
     commits nothing and its final pass abandons it, so nothing it holds
     outlives the pod.
     """
@@ -430,8 +442,11 @@ class _NotebookVolume:
         self.key = key
         self.folder = folder
         self.edit = edit
+        self.locator = ""
         self.file = ""
+        self.source = ""
         self.etag = ""
+        self.holder = ""
         self.volume = None
         self.stamp: dict[str, tuple[int, int]] = {}
         # The version committed but not yet named by the manifest, with the
@@ -445,19 +460,79 @@ class _NotebookVolume:
         Both modes mount a fork of it read-write, named like the volume it
         branches from, so the fork stays under the same prefix. Run mode's is
         never committed: the header fixes and marimo's session caches write
-        beside the notebook, which a read-only mount would refuse.
+        beside the notebook, which a read-only mount would refuse. Edit mode
+        claims the notebook first, and forks the version it holds after the
+        claim.
         """
         from flyteplugins.union.io import ROVolume
 
-        result = await obstore.get_async(self.store, self.key)
-        self.etag = result.meta["e_tag"]
-        manifest = json.loads(bytes(await result.bytes_async()))
+        if self.edit:
+            manifest = await self._claim()
+        else:
+            _, manifest = await self._read_manifest()
         self.file = manifest["file"]
         latest = await ROVolume.from_locator(manifest["locator"])
         self.volume = await latest.fork(latest.name)
         await self.volume.mount(mount_path=str(self.folder))
         self.stamp = _volume_stamp(self.folder)
         print(f"[sg] mounted {self.volume.name} at {self.folder}")
+
+    async def _read_manifest(self) -> tuple[str, dict]:
+        """The manifest's ETag and content."""
+        result = await obstore.get_async(self.store, self.key)
+        return result.meta["e_tag"], json.loads(bytes(await result.bytes_async()))
+
+    async def _claim(self) -> dict:
+        """Write this pod's name into the manifest as `holder` and return it.
+
+        A pod still shutting down holds the notebook until its last write, which
+        names the version this pod must fork, so another pod's holder is waited
+        out, polling every `_HOLDER_POLL_SECONDS`, for at most
+        `SG_HOLDER_WAIT_SECONDS` (360 by default). Then the pod takes over,
+        saying from whom. A holder with this pod's own name is an earlier
+        container of the same pod that died, so there's no waiting. The write
+        is conditional on the ETag read, and a refusal reads again.
+        """
+        self.holder = os.environ["HOSTNAME"]
+        deadline = time.monotonic() + float(
+            os.environ.get("SG_HOLDER_WAIT_SECONDS", "360")
+        )
+        waiting = False
+        while True:
+            etag, manifest = await self._read_manifest()
+            holder = manifest.get("holder")
+            if holder and holder != self.holder:
+                if time.monotonic() < deadline:
+                    if not waiting:
+                        print(f"[sg] waiting for {holder} to let go of the notebook")
+                        waiting = True
+                    await asyncio.sleep(_HOLDER_POLL_SECONDS)
+                    continue
+                print(f"[sg] took over from {holder}, which never let go")
+            elif waiting:
+                print("[sg] the previous pod let go of the notebook")
+            self.locator = manifest["locator"]
+            self.file = manifest["file"]
+            self.source = manifest["source"]
+            try:
+                result = await obstore.put_async(
+                    self.store,
+                    self.key,
+                    self._manifest_body(release=False).encode(),
+                    mode={"e_tag": etag},
+                )
+            except PreconditionError:
+                continue
+            self.etag = result["e_tag"]
+            return manifest
+
+    def _manifest_body(self, *, release: bool) -> str:
+        """The manifest naming the version this pod last read or wrote, with
+        this pod as holder unless it's letting go."""
+        body = {"locator": self.locator, "file": self.file, "source": self.source}
+        if self.holder and not release:
+            body["holder"] = self.holder
+        return json.dumps(body)
 
     def _source(self) -> str:
         """The notebook's text now, empty if the file is gone."""
@@ -473,7 +548,8 @@ class _NotebookVolume:
         abandoned (released without a commit), so a session that changed
         nothing adds no version. Run mode's last pass abandons its throwaway
         fork and nothing else happens there. A manifest write that failed is
-        tried again here before anything new is committed.
+        tried again here before anything new is committed. The last pass
+        also lets go of the notebook by writing the manifest without `holder`.
         """
         if not self.edit:
             if final:
@@ -483,6 +559,8 @@ class _NotebookVolume:
         changed = stamp != self.stamp
         if final and not changed and self.pending is None:
             await self.volume.abandon()
+            if not self.refused:
+                await self._write_manifest(self.locator, self.source, release=True)
             return
         if changed or final:
             source = self._source()
@@ -494,11 +572,13 @@ class _NotebookVolume:
                 self.stamp = stamp
                 self.pending = (version.locator, source)
         if self.pending is not None:
-            await self._write_manifest(*self.pending)
+            await self._write_manifest(*self.pending, release=final)
 
-    async def _write_manifest(self, locator: str, source: str) -> None:
+    async def _write_manifest(
+        self, locator: str, source: str, *, release: bool = False
+    ) -> None:
         """Name `locator` as the latest version, if nobody else has written since
-        this pod last did.
+        this pod last did, keeping this pod as holder unless `release`.
 
         After a refusal it only logs the version, so every one the pod commits
         stays findable.
@@ -507,10 +587,14 @@ class _NotebookVolume:
             print(f"[sg] notebook version not named in its manifest: {locator}")
             self.pending = None
             return
-        body = json.dumps({"locator": locator, "file": self.file, "source": source})
+        self.locator = locator
+        self.source = source
         try:
             result = await obstore.put_async(
-                self.store, self.key, body.encode(), mode={"e_tag": self.etag}
+                self.store,
+                self.key,
+                self._manifest_body(release=release).encode(),
+                mode={"e_tag": self.etag},
             )
         except PreconditionError:
             self.refused = True
@@ -579,6 +663,9 @@ async def _save_loop(interval: float) -> None:
 async def lifespan(_: FastAPI):
     """Mount the notebook's volume, run the save loop while serving, and save
     once more on shutdown.
+
+    In edit mode the mount waits for a previous pod's hold on the notebook to
+    end (`_NotebookVolume._claim`), and the last save lets go of it.
 
     Nothing in the pod outlives it but the volume's versions, so a change not
     committed before the pod idles is lost. With the
