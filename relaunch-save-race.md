@@ -1,8 +1,9 @@
 ---
 title: relaunch-save-race
-status: doing
+status: review
 priority: high
 created: 2026-12-03
+pr: 203
 ---
 
 A notebook relaunched while its previous edit pod is still shutting down
@@ -39,13 +40,26 @@ waits for the old one to let go.
 
 Pieces:
 
-- [ ] `runtime/proxy.py` and `tests/unit/test_proxy.py`.
-- [ ] `docs/architecture/runtime.md`.
-- [ ] Verified on the tenant with a debug image as the test account, on a
+- [x] `runtime/proxy.py` and `tests/unit/test_proxy.py`.
+- [x] `docs/architecture/runtime.md`.
+- [x] Verified on the tenant with a debug image as the test account, on a
       notebook made for the check: edit, stop, reactivate at once; the new
       pod waits, then mounts the old pod's last version, and its own saves
       are named.
-- [ ] Follow-up in infra: the dashboard's "a pod has it" check also counts
-      a set `holder`, so a settings save can't land during a drain.
+- Follow-up in infra: ticket [[dashboard-respects-holder]].
 
-Related: [[board]], [[union-volumes]], [[workspace-state-object-storage]]
+## Verification recipe
+
+With a debug image from the branch (`ghcr.io/stargazerbio/debug:<slug>`)
+on the test dashboard (infra `verify-dashboard`, `STARGAZER_NOTEBOOK_IMAGE`),
+create a notebook for the check and launch it in edit mode. Read its
+manifest (`holder` is the pod). Write a marker file from its terminal, then
+a second marker file, and within seconds deactivate and reactivate its app
+with the Flyte CLI. In the new pod's log, expect `waiting for <old pod>`,
+then `the previous pod let go`, then `mounted`. Both markers should be in
+its folder, and a further edit should save with no refusal. Deactivate:
+the manifest has no `holder`. Delete the notebook, and stop only its app.
+
+Ran 2026-12-03 on `race-check-123a`: all passed (stargazer PR 203).
+
+Related: [[board]], [[dashboard-respects-holder]], [[agent-heavy-work]], [[union-volumes]], [[workspace-state-object-storage]]
