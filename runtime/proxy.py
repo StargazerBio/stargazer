@@ -30,10 +30,10 @@ notebook's file shows up in the mount. In edit mode the pod first claims the
 notebook, writing its name into the manifest as `holder`; if another pod holds
 it, the pod waits (up to `SG_HOLDER_WAIT_SECONDS`, 360 by default) for it to
 let go, since a pod still shutting down names its last version in its final
-write. Then it forks the latest version and mounts the fork read-write. Every `SG_SAVE_INTERVAL_SECONDS` (30
-by default, 0 for only at shutdown) a file under the mount that changed since
-the last commit is committed as a new version and the manifest is written to
-name it, with the holder kept; shutdown finalizes the volume, which commits
+write. Then it forks the latest version and mounts the fork read-write. Every
+`SG_SAVE_INTERVAL_SECONDS` (30 by default, 0 for only at shutdown) a file under
+the mount that changed since the last commit is committed as a new version and
+the manifest is written to name it, with the holder kept; shutdown finalizes the volume, which commits
 and unmounts, or, when nothing changed since the last commit, abandons it, so a
 session that only looked at the notebook adds no version, and writes the
 manifest without the holder either way. In run mode the pod mounts a throwaway
