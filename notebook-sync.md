@@ -1,6 +1,6 @@
 ---
 title: notebook-sync
-status: review
+status: done
 priority: normal
 created: 2026-12-03
 pr: 80
@@ -79,5 +79,17 @@ notebook, and run teardown.
 
 Ran 2026-12-03: all seven passed (community-notebooks PRs 19 and 20,
 closed, branch deleted). A merged PR is covered by unit tests only.
+
+## Outcome
+
+Shipped in infra PR 80 (merge 1b54ce3): Sync replaces Republish, pushing to
+the open publish PR or a new one after it closes, pulling GitHub's changes
+into the workspace, and asking which to keep when both changed. Verified with
+infra's unit tier (536 passed) and on the tenant as the test account (see the
+recipe). The same PR scoped `union_dashboard.py teardown` to named apps.
+
+Left: Stargazer PR 200 documents Sync in `docs/architecture/notebook.md`,
+to merge now that infra 80 is out. A merged publish PR followed by Sync is
+covered by unit tests only.
 
 Related: [[board]], [[publish-as-pr]], [[workspace-git]], [[ruleset-app-bypass]]
