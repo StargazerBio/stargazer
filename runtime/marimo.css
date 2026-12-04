@@ -1,0 +1,60 @@
+/* The dashboard's palette on marimo's dark theme: baked at
+   ~/.config/marimo/stargazer.css and listed in marimo.toml's `custom_css`.
+
+   marimo's variables aren't a stable API. A marimo bump should recheck this
+   file against the `.dark` / `:root` variable blocks in its frontend CSS
+   (`marimo/_static/assets/index-*.css`). marimo sets its theme variables on
+   every element, not only the root, so the colours below are set on `*` too. */
+
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
+
+:root {
+  /* Fonts marimo leaves open to override. */
+  --marimo-text-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  --marimo-heading-font: var(--marimo-text-font);
+  --marimo-monospace-font: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+}
+
+/* marimo puts `dark` on the body and its app roots, and `:root` follows it. */
+:root:has(body.dark),
+body.dark,
+body.dark * {
+  /* Page, cells and raised surfaces: the dashboard's ink ramp. */
+  --background: #0c0d10;
+  --card: #131418;
+  --popover: #1b1d22;
+  --secondary: #1b1d22;
+  --muted: #0f1013;
+  --cm-background: #131418;
+
+  /* Text roles: primary, secondary, muted. */
+  --foreground: #eef0f5;
+  --card-foreground: #eef0f5;
+  --popover-foreground: #eef0f5;
+  --secondary-foreground: #eef0f5;
+  --muted-foreground: #7a8296;
+  --cm-comment: #7a8296;
+
+  /* Hairlines, and the stronger edge of an input. */
+  --border: rgba(238, 240, 245, 0.08);
+  --input: rgba(238, 240, 245, 0.14);
+
+  /* Violet: focus, selection, links, primary buttons. */
+  --primary: #b9a0ec;
+  --primary-foreground: #0c0d10;
+  --brand: #b9a0ec;
+  --brand-hover: #cbb8f2;
+  --brand-foreground: #0c0d10;
+  --accent: rgba(185, 160, 236, 0.12);
+  --accent-foreground: #b9a0ec;
+  --ring: #b9a0ec;
+  --link: #b9a0ec;
+  --link-visited: #9d85d6;
+  --cm-selection-background-dark: rgba(185, 160, 236, 0.28);
+
+  /* Green: something running or live. Red is marimo's own. */
+  --success: #8fd07a;
+  --success-foreground: #0c0d10;
+}

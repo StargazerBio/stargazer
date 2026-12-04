@@ -165,6 +165,7 @@ COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/
 # ~/.stargazer exists so a volume mounted there takes its ownership.
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
+COPY --chown=flyte:flyte runtime/marimo.css /home/flyte/.config/marimo/stargazer.css
 COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/opencode.jsonc
 # Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN. Its user config skips
 # first-time setup and connects terminal sessions to the local MCP server.
