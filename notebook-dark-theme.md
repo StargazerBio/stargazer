@@ -1,8 +1,9 @@
 ---
 title: notebook-dark-theme
-status: doing
+status: review
 priority: normal
 created: 2026-12-03
+pr: 206
 ---
 
 Hosted notebooks open in marimo's light theme beside a dark dashboard. They
@@ -16,18 +17,24 @@ ships on.
 
 On `feat/notebook-dark-theme`:
 
-- [ ] marimo 0.25.1 → 0.26.1: `pyproject.toml`'s pin, the image's
+- [x] marimo 0.25.1 → 0.26.1: `pyproject.toml`'s pin, the image's
       `runtime/Dockerfile`, the locks (`cli/lock_envs.py`). Check what the
       runtime depends on still holds on 0.26: the `--sandbox=pixi` launch,
       `[server] follow_symlink`, `[experimental] external_agents`, the
       proxy's injection before `</body>`, and the stale-token 401 the proxy
       marks for reload ([[stale-notebook-session]]).
-- [ ] `runtime/marimo.toml`: `[display] theme = "dark"` and `custom_css`
+- [x] `runtime/marimo.toml`: `[display] theme = "dark"` and `custom_css`
       pointing at a stylesheet baked beside it, which maps the dashboard's
       palette and fonts onto marimo's dark theme.
-- [ ] Docs: `docs/architecture/runtime.md` where it describes the image's
+- [x] Docs: `docs/architecture/runtime.md` where it describes the image's
       marimo config.
-- [ ] Verified in a locally built image, in edit and run mode, in the
+- [x] Verified in a locally built image, in edit and run mode, in the
       built-in browser.
+
+## Verification recipe
+
+Build `docker buildx build --platform linux/arm64 -f runtime/Dockerfile -t stargazer:notebook-dark-theme --load .` and serve a tutorial through the proxy in edit and run mode (contributing guide). Expect marimo's `<style title='marimo-custom'>` block and `"theme": "dark"` in each page, and in the browser a `#0c0d10` body, `--primary` `#b9a0ec` and IBM Plex Sans. A POST with a wrong `Marimo-Server-Token` still returns 401 with `x-stargazer-reload: true`. Stop the containers.
+
+Ran 2026-12-03: all passed (stargazer PR 206). Locks: only marimo moved, task-image locks unchanged.
 
 Related: [[board]], [[stale-notebook-session]], [[marimo-server-layer-symlinks]]
