@@ -1,8 +1,9 @@
 ---
 title: unlimited-tier
-status: doing
+status: review
 priority: high
 created: 2026-12-03
+pr: 83
 ---
 
 Every user is held to the free tier's limits ([[project-limits]]): their
@@ -18,22 +19,26 @@ A user can be put on an unlimited tier instead. `u-pryce` is the first.
 
 In infra, on `feat/unlimited-tier`:
 
-- [ ] **The tier is a project label**, `stargazer-tier=unlimited`; no label
+- [x] **The tier is a project label**, `stargazer-tier=unlimited`; no label
       is the free tier. Onboarding keeps it.
-- [ ] **`stargazer-users set-tier --email … --tier unlimited|free`** labels
+- [x] **`stargazer-users set-tier --email … --tier unlimited|free`** labels
       the user's project, then applies the tier as `upgrade` does for one
       user: their runs' queue and their dashboard.
-- [ ] **Unlimited runs**: the project's runs aren't held to the free tier's
+- [x] **Unlimited runs**: the project's runs aren't held to the free tier's
       run and action counts or resource totals.
-- [ ] **Unlimited notebooks**: the user's dashboard doesn't hold their open
+- [x] **Unlimited notebooks**: the user's dashboard doesn't hold their open
       notebooks to the free tier's totals.
-- [ ] `onboard`, `upgrade` (one user or all) and `resume` apply each
+- [x] `onboard`, `upgrade` (one user or all) and `resume` apply each
       user's own tier, so a redeploy never puts an unlimited user back on
       the free tier.
-- [ ] Docs: `docs/architecture/app.md` (Onboarding, the notebook budget) and
+- [x] Docs: `docs/architecture/app.md` (Onboarding, the notebook budget) and
       `AGENTS.md`'s onboarding section.
 - [ ] Applied to `u-pryce` from `main` once merged, then crop-gmm's
       `main_env` raised to fill an r7i.2xlarge (7 CPU / 56Gi) in the
       workspace copy.
+
+## Verification recipe
+
+After `./stargazer-users set-tier --email pryce@stargazer.bio --tier unlimited` from infra's `main`: `Project.get("u-pryce")` carries `stargazer-tier=unlimited`; `Settings.get_settings_for_edit(project="u-pryce", domain="development").local_overrides()` has no `run.default_queue` or `task_resource.default_accelerator`, and its other overrides are intact; the dashboard's app env has `STARGAZER_TIER=unlimited` and no `STARGAZER_LIMIT_*`; crop-gmm at 7 CPU / 56Gi launches from the dashboard and a run submitted from it starts on the `default` queue. Infra PR 83 is the infra half.
 
 Related: [[board]], [[project-limits]], [[free-tier-4cpu-16gi]], [[agent-heavy-work]]
