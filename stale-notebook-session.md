@@ -1,6 +1,6 @@
 ---
-title: Recover an open notebook page after restart
-status: review
+title: stale-notebook-session
+status: done
 priority: normal
 created: 2026-12-03
 pr: 201
@@ -38,5 +38,9 @@ A running pod alone doesn't prove a browser's token is current. The mismatch is 
 PR 201, commit `1d663e81`. Before implementation, the new unit cases reported `2 failed, 4 passed`: the missing stale-response marker and recovery script were the expected failures. Afterwards, focused proxy/image tests report `46 passed`; the full unit tier reports `348 passed, 82 deselected`. Ruff, docs compilation, all commit hooks and independent code review passed. The wiki's image/sandbox references were reread and remain accurate.
 
 Measured in the browser on December 3 with the Linux ARM64 image and real `launch-notebook.sh` / pixi sandbox: the notebook first rendered its cell output. Restarting local container `sg-stale-session-check` left the old tab open. At 21:24:33 UTC the real Marimo server logged the invalid skew token and `/api/kernel/instantiate` returned 401. The page displayed its original failure plus one reload prompt despite several rejected requests. It did not reload automatically. Clicking Reload notebook restored the editor, a Reconnected notice and rendered "The notebook is connected" output. The verification container was stopped and removed; no hosted app was changed. The final source also built successfully as `stargazer:stale-notebook-session`.
+
+## Outcome
+
+Shipped in stargazer PR 201 (merge `762cbd1b`): the proxy marks Marimo's invalid-server-token 401 and the page offers a Reload notebook prompt. Verified by the unit tier and in the browser against a local container restart, as in Review evidence above. Nothing left.
 
 Related: [[board]], [[notebook-ws-timeout]].

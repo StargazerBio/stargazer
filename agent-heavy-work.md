@@ -1,6 +1,6 @@
 ---
 title: agent-heavy-work
-status: review
+status: done
 priority: normal
 created: 2026-12-03
 pr: 202
@@ -17,5 +17,9 @@ pod is sized by `main_env`, where to read its memory limit, that heavy work
 (including cutting subsets of large inputs) runs on the cluster as a task,
 and that work which must run in the notebook waits for the user to raise
 `main_env` and relaunch.
+
+## Outcome
+
+Shipped in stargazer PR 202 (merge `56702b03`): `runtime/notebook_agent.md` tells the terminal agent to run heavy work on the cluster and to wait for a larger `main_env` otherwise. A doc-only change to the agent's instructions, checked by review; no live agent run. Nothing left.
 
 Related: [[board]], [[relaunch-save-race]]

@@ -1,6 +1,6 @@
 ---
 title: durable-notebook-runs
-status: review
+status: done
 priority: high
 created: 2026-12-02
 pr: 198
@@ -26,5 +26,9 @@ A notebook submits a complete remote parent workflow, while Flyte owns run state
 The simplified SDK suite passed 339 unit tests. Native attachment to Union run `nb-939640e3ab3e2809cdb7cfec169` returned typed result `73` without invoking submission. Two composition/failure-propagation tests passed using native Flyte mapping, and marimo/layout checks passed. The original local scientific drafts passed 25 helper checks. The merged infra pod-factory tests passed 33 checks. Independent review approved the simplified diffs; SDK commit hooks passed lint, docstring coverage, docs compilation and unit tests.
 
 The two open PRs remain drafts. No notebook image or dashboard was deployed in this simplification pass, and no new remote verification run or app was launched. Full remote scientific execution remains outside the recorded evidence.
+
+## Outcome
+
+Shipped in stargazer PR 198 (merge `ae204176`), with infra PR 78 for the pod's disruption protection: notebooks attach to native Flyte runs by name, show the run link and label hosted submissions, and recover failed runs with `flyte.rerun(..., recover=True)`. Verified as in Evidence above: 339 unit tests, native attachment to a real Union run returning its typed result without a new submission, and native-map composition tests. Left: community-notebooks PR 12 (clustering as one parent workflow) is still open, and full remote scientific execution wasn't run.
 
 Related: [[board]]

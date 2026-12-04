@@ -1,6 +1,6 @@
 ---
 title: relaunch-save-race
-status: review
+status: done
 priority: high
 created: 2026-12-03
 pr: 203
@@ -61,5 +61,9 @@ its folder, and a further edit should save with no refusal. Deactivate:
 the manifest has no `holder`. Delete the notebook, and stop only its app.
 
 Ran 2026-12-03 on `race-check-123a`: all passed (stargazer PR 203).
+
+## Outcome
+
+Shipped in stargazer PR 203 (merge `e4c3b885`): an edit pod names itself in the manifest as `holder` and a new edit pod waits for it to let go, up to `SG_HOLDER_WAIT_SECONDS`. Verified on the tenant with a debug image on `race-check-123a` per the recipe above, plus the proxy unit tests. Left: the dashboard's own check, [[dashboard-respects-holder]].
 
 Related: [[board]], [[dashboard-respects-holder]], [[agent-heavy-work]], [[union-volumes]], [[workspace-state-object-storage]]

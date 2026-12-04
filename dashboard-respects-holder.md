@@ -1,10 +1,8 @@
 ---
 title: dashboard-respects-holder
-status: backlog
+status: next
 priority: normal
 created: 2026-12-03
-blocked_by:
-  - relaunch-save-race
 ---
 
 Notebook pods now name themselves in the manifest as `holder` while they
