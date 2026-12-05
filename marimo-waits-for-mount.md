@@ -1,6 +1,6 @@
 ---
 title: marimo-waits-for-mount
-status: review
+status: done
 priority: high
 created: 2026-12-04
 pr: 209
@@ -38,5 +38,9 @@ On `fix/marimo-waits-for-mount`:
 Build the image from the branch and run `launch-notebook.sh edit <notebook>` with `SG_NOTEBOOK_MANIFEST` set and a stand-in `uvicorn` first on `PATH`: one that creates the notebook file after 150 s (expect marimo on 8081 after it appears, where `main`'s script prints `did not appear within 2 minutes`), and one that exits after 5 s without it (expect `the proxy exited before … appeared` and no marimo). A Python child printing an `[sg]` line through a pipe arrives at once. On the tenant, the case to watch: a relaunch after an edit pod died holding the notebook logs `[sg] waiting for …`, then `took over`, then `mounted`, and the editor loads.
 
 Ran 2026-12-05 in the built image: all passed (stargazer PR 209).
+
+## Outcome
+
+Shipped in stargazer PR 209 (merge `650b4b08`): marimo waits for the notebook file as long as the proxy is alive, and the proxy's output is unbuffered. Verified in the built image per the recipe above (a mount landing at 150 s starts marimo where `main`'s script gave up; a proxy that dies ends the wait). Left: the tenant case (a relaunch after a pod died holding the notebook) is first exercised once a release carries it; the final save still skips the release when it raises.
 
 Related: [[board]], [[relaunch-save-race]], [[unlimited-tier]]

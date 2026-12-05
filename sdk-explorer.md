@@ -1,6 +1,6 @@
 ---
-title: Offline SDK space expedition
-status: review
+title: sdk-explorer
+status: done
 priority: normal
 created: 2026-12-03
 pr: 205
@@ -59,5 +59,9 @@ passed. No console/page errors or HTTP requests. Ruff, docstring coverage,
 wiki lint, and unit-test commit hooks passed.
 
 PR: https://github.com/StargazerBio/stargazer/pull/205
+
+## Outcome
+
+Shipped in stargazer PR 205 (merge `42c1e6a6`): `cli/explorer/explore.sh` generates an offline, self-contained page for exploring the SDK's import graph. Verified per the recipe above: atlas checked against pydeps and the AST, and missions completed in headed Chromium offline, at reduced motion and at 390px. Nothing left.
 
 Related: [[board]]
