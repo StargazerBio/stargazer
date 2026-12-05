@@ -3,8 +3,6 @@ title: remove-agent-panel
 status: review
 priority: normal
 created: 2026-12-04
-blocked_by:
-  - notebook-env-on-path
 pr: 211
 ---
 
@@ -17,8 +15,6 @@ marimo 0.26.1 marks `experimental.external_agents` deprecated ("prefer marimo pa
 - [x] Claude Code's ACP adapter in the image; `claude` comes from `@anthropic-ai/claude-code` at the version the adapter shipped (2.1.312). OpenCode and Pi stay, for the terminal
 - [x] tests, `docs/architecture/runtime.md`, `docs/architecture/mcp-server.md`, the wiki
 - [x] verified in a locally built image: notebook opens, terminal has `claude`, `opencode`, `pi`
-
-Its PR conflicts with notebook-env-on-path's in one bullet of `docs/architecture/runtime.md`, so it merges second and is rebased first.
 
 ## Verification recipe
 

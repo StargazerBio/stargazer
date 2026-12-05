@@ -1,6 +1,6 @@
 ---
 title: notebook-env-on-path
-status: review
+status: done
 priority: normal
 created: 2026-12-04
 pr: 210
@@ -20,5 +20,9 @@ Notebooks are one per pod, so the pod has one environment to activate. The launc
 ## Verification recipe
 
 Build `runtime/Dockerfile`, `docker run -p 8080:8080` it, open http://localhost:8080 and the terminal (ctrl+`). `echo $SG_NOTEBOOK_ENV; which python; python -c "import stargazer, sys; print(sys.prefix)"` should show the notebook's pixi prefix for both, and the kernel's `CONDA_PREFIX` in `/proc/<pid>/environ` should match. Evidence is in PR 210.
+
+## Outcome
+
+Shipped in PR 210. The launch script installs the notebook's environment and exports `SG_NOTEBOOK_ENV`; `~/.bashrc` activates it for marimo's terminal. Verified in a locally built image: the terminal's `python` is the notebook env's and imports `stargazer`, and the kernel's `CONDA_PREFIX` is the same prefix. A header edit updating the prefix in place was measured with pixi 0.84.1 locally, not in the image (pixi 0.83.0). Nothing left.
 
 Related: [[board]] [[marimo-sandbox]]
