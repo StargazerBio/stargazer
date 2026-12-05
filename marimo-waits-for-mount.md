@@ -1,0 +1,35 @@
+---
+title: marimo-waits-for-mount
+status: doing
+priority: high
+created: 2026-12-04
+---
+
+A notebook relaunched after its previous edit pod died without a final save
+comes up without marimo, and stays broken until it's relaunched again.
+
+On 2026-12-05 crop-gmm's edit pod (`…-54dd64f765-9f4nx`, 4 GiB) was
+OOM-killed at 01:47:56 UTC while shutting down, after Union deleted its app
+at 01:47:09 (audit log: exit 137, `OOMKilled`). A killed pod gets no final
+save, so the manifest kept it as `holder` (last written 01:40:23). The
+relaunched pod (`…-6d768ddc4f-cz562`, started 01:56:25) waited out the
+holder as designed ([[relaunch-save-race]]): `SG_HOLDER_WAIT_SECONDS`, 360 s.
+But `runtime/launch-notebook.sh` gives the notebook file 120 s to appear
+before it gives up on marimo, so marimo was never started. At 02:02:27 the
+proxy took over, mounted the volume and served on 8080, with no marimo
+behind it. The proxy's `[sg] waiting for …` line never reached the log
+either: it `print`s to a pipe without flushing.
+
+## Plan
+
+On `fix/marimo-waits-for-mount`:
+
+- [ ] `runtime/launch-notebook.sh`: marimo waits for the notebook file for
+      as long as the proxy is alive, not a fixed 2 minutes. A mount that
+      fails already stops the proxy, so marimo never waits on nothing.
+- [ ] The proxy's output reaches the pod log as it's printed.
+- [ ] Docs: `docs/architecture/runtime.md` if it states the wait.
+- [ ] Verified in the built image with a mount that lands after 2 minutes,
+      and with a proxy that dies before mounting.
+
+Related: [[board]], [[relaunch-save-race]], [[unlimited-tier]]
