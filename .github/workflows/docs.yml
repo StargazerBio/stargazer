@@ -8,6 +8,12 @@ permissions:
   contents: read
   pages: write
   id-token: write
+# One Pages deployment at a time: two merges seconds apart deployed at once,
+# and the second stalled in the CDN purge until it timed out. A queued run
+# isn't cancelled, so the last push's docs always deploy.
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
   deploy:
     environment:
