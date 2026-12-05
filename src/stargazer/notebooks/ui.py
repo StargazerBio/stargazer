@@ -20,6 +20,10 @@ already in its image, so its run carries the running notebook's folder. The
 task has to be importable there, which a task defined in a regular cell isn't:
 it goes in an `@app.function`.
 
+Re-running a cell that dispatches to the cluster recovers its run instead of
+starting over: it attaches to the run its task and inputs already started, and
+recovers one that failed, reusing the actions that succeeded.
+
 `dispatch()` initializes Flyte the first time it runs, if nothing has.
 
 A module of its own rather than part of the package `__init__`, because it
@@ -28,6 +32,7 @@ imports marimo and the dashboard imports `stargazer.notebooks` without it.
 spec: [docs/architecture/notebook.md](../architecture/notebook.md)
 """
 
+import hashlib
 import inspect
 import os
 from pathlib import Path
@@ -35,6 +40,7 @@ from pathlib import Path
 import flyte
 import marimo as mo
 from flyte._initialize import get_init_config, init_config_context, is_initialized
+from flyte.models import ActionPhase
 from flyte.remote import Run
 
 from stargazer.config import init_flyte
@@ -75,10 +81,15 @@ async def dispatch(
     every task it calls, runs in this process, so the notebook's environment
     has to hold what they import and the tools they call.
 
-    Set run_name to attach to an existing remote execution using Run.get; omit
-    task inputs when attaching, since the execution keeps its original inputs.
-    New submissions remain ordinary Flyte runs. Recover failed runs with
-    flyte.rerun(run_name, recover=True), then attach to the returned run name.
+    A cluster run is labeled with a key of the task, its module's code and its
+    inputs, so re-running the cell recovers it: the newest run under the key is
+    attached to while it runs or once it has succeeded, and a failed, aborted or
+    timed-out one is recovered with `flyte.rerun(..., recover=True)`, reusing
+    its succeeded actions. With no run under the key, the cell submits a new one.
+
+    Set run_name to attach to a remote execution started elsewhere using
+    Run.get; omit task inputs when attaching, since the execution keeps its
+    original inputs.
 
     The first dispatch in a process that hasn't initialized Flyte calls
     `init_flyte()`, so a notebook needn't; one that has keeps its own.
@@ -102,14 +113,48 @@ async def dispatch(
         get_init_config() if root is None else get_init_config().replace(root_dir=root)
     )
     with init_config_context(config):
+        key = _run_key(task, inputs)
+        labels = {"stargazer-run": key}
         notebook = os.environ.get("SG_NOTEBOOK_PATH")
-        labels = {"stargazer-notebook": Path(notebook).stem[:63]} if notebook else None
-        run = await flyte.with_runcontext(mode="remote", labels=labels).run.aio(
-            task, **inputs
-        )
+        if notebook:
+            labels["stargazer-notebook"] = Path(notebook).stem[:63]
+        prior = await _newest_run(key)
+        if prior is None:
+            runner = flyte.with_runcontext(mode="remote", labels=labels)
+            run = await runner.run.aio(task, **inputs)
+        elif prior.phase in _UNFINISHED:
+            runner = flyte.with_runcontext(mode="remote", labels=labels)
+            run = await runner.rerun.aio(prior.name, recover=True)
+        else:
+            run = prior
     mo.output.append(mo.md(f"[View workflow run]({run.url})"))
     outputs = await collect_outputs(run, task)
     return next(iter(outputs.values()))
+
+
+_UNFINISHED = (ActionPhase.FAILED, ActionPhase.ABORTED, ActionPhase.TIMED_OUT)
+
+
+def _run_key(task: flyte.TaskTemplate, inputs: dict) -> str:
+    """The label that ties runs to what they ran: the task, its module's code and its inputs.
+
+    Editing the module or changing an input gives a new key, so a re-run cell
+    recovers only a run of the same work.
+    """
+    code = Path(inspect.getmodule(task.func).__file__).read_bytes()
+    digest = hashlib.sha256()
+    for part in (task.name.encode(), code, repr(sorted(inputs.items())).encode()):
+        digest.update(part)
+    return digest.hexdigest()[:32]
+
+
+async def _newest_run(key: str) -> Run | None:
+    """The most recent run labeled with `key`, or None."""
+    async for run in Run.listall.aio(
+        with_labels={"stargazer-run": key}, sort_by=("created_at", "desc"), limit=1
+    ):
+        return run
+    return None
 
 
 def _bundle_root(task: flyte.TaskTemplate) -> Path | None:

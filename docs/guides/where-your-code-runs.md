@@ -70,17 +70,10 @@ These work, but the guarantees above don't cover them:
 
 ## Reattach to a remote workflow
 
-Each remote dispatch displays its run link before waiting. Hosted submissions carry a `stargazer-notebook` label, so the run can also be found in the run list. After reopening a notebook, choose **On the cluster** and attach to that explicit run name; its original inputs apply:
+Each remote dispatch displays its run link before waiting, and labels the run with a key of the task, its module's code and its inputs. Re-running the cell, after reopening the notebook or after the connection dropped, recovers that run instead of starting over: it attaches to the run while it is going or once it has succeeded, and a failed, aborted or timed-out run is recovered as a new run that reuses the actions that succeeded. Editing the task's module or changing an input starts a new run. Hosted submissions also carry a `stargazer-notebook` label, so the notebook's runs can be found in the run list.
+
+To attach to a run started elsewhere, choose **On the cluster** and give its run name; its original inputs apply:
 
 ```python
 result = await dispatch(where, my_workflow, run_name="existing-run-name")
 ```
-
-To recover a failed run, use Flyte’s recovery operation, which creates a new run using the recorded code and inputs and reuses succeeded actions:
-
-```python
-recovered = await flyte.rerun.aio("failed-run-name", recover=True)
-result = await dispatch(where, my_workflow, run_name=recovered.name)
-```
-
-An ordinary dispatch without `run_name` always submits a new execution. Flyte handles reuse and recovery within its own run and task mechanisms.

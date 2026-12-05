@@ -84,7 +84,9 @@ class MyOutput(Asset):
 
 ## Workflow pattern
 
-Submit one complete parent workflow from the notebook; its cells collect inputs and render outputs. Tasks remain independently runnable. Flyte owns child-action replay and recovery. Use `Run.get(name)` to attach to an existing execution and `flyte.rerun(name, recover=True)` to recover a failed run. Keep orchestration resources small enough to leave capacity for child tasks.
+Submit one complete parent workflow from the notebook; its cells collect inputs and render outputs. Tasks remain independently runnable. Flyte owns child-action replay and recovery. Pass `run_name=` to `dispatch()` to attach to an execution started elsewhere. Keep orchestration resources small enough to leave capacity for child tasks.
+
+Re-running a cell that dispatches to the cluster recovers its run: it attaches while the run is going or after it succeeded, and recovers a failed one, reusing its succeeded actions, so cluster work should go through `dispatch()`.
 
 Workflows are just tasks that call other tasks. No separate decorator.
 
@@ -116,5 +118,5 @@ The call site picks where a task or workflow runs; the code doesn't change.
 - `flyte.run(my_pipeline, ...)` submits it to the backend `init_flyte()` (from `stargazer`) connected to, so call that first, which in a hosted notebook is the user's own project, and returns a run at once: `.url` links to the console, `.wait()` blocks, `.outputs()` holds the result. With no backend configured it runs in-process instead, and its `url` is a local path.
 - `flyte.with_runcontext(mode="remote").run(...)` insists on the cluster: with no backend it raises instead of running locally.
 - A cluster run imports the notebook in a fresh pod, which runs the setup block and the `@app.function` / `@app.class_definition` cells but not regular cells. So a task or workflow bound for the cluster, with its environment and asset types, has to be defined there; one defined in a regular cell can't be found. Its environment needs an image with whatever its module imports (stargazer, marimo); with none, the pod runs Flyte's base image.
-- `dispatch(where, my_pipeline, ...)` from `stargazer.notebooks.ui` runs it where a `run_location()` control says, waits, and returns its output. It calls `init_flyte()` itself the first time, if nothing has. Use it for a workspace notebook's own tasks: it bundles the run's code from the directory the task's module was imported from, which is the notebook's own folder for a workspace notebook. `flyte.run` bundles from the SDK's directory, so in a hosted notebook it finds only the SDK's tasks and the image's notebooks'.
+- `dispatch(where, my_pipeline, ...)` from `stargazer.notebooks.ui` runs it where a `run_location()` control says, waits, and returns its output. Re-running its cell on the cluster recovers the run instead of starting over. It calls `init_flyte()` itself the first time, if nothing has. Use it for a workspace notebook's own tasks: it bundles the run's code from the directory the task's module was imported from, which is the notebook's own folder for a workspace notebook. `flyte.run` bundles from the SDK's directory, so in a hosted notebook it finds only the SDK's tasks and the image's notebooks'.
 - Wherever it runs, what a run stores lands in the user's storage and index, so `assemble()` finds it from the notebook afterwards.
