@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stargazer · SDK expedition</title>
+<style>
+:root { color-scheme: dark; font: 15px/1.6 system-ui, sans-serif; color: #dee6f4; background: #070c18; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { padding: 18px 28px; border-bottom: 1px solid #ffffff14; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+h1 { font-size: 18px; letter-spacing: .08em; margin: 0; }
+.eyebrow { text-transform: uppercase; letter-spacing: .16em; color: #9cacc8; font-size: 11px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: calc(100dvh - 85px); }
+#sky { position: relative; min-height: 360px; overflow: hidden; background: radial-gradient(ellipse at 40% 45%, #15223a66, transparent 65%), #070c18; }
+#map { position: absolute; inset: 0; }
+.map-note { position: absolute; left: 24px; top: 18px; pointer-events: none; color: #8190aa; font-size: 12px; }
+#sectors { position: absolute; bottom: 20px; left: 24px; right: 24px; display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 72px; overflow-y: auto; pointer-events: auto; font-size: 11px; background: #070c18d9; }
+aside { padding: 24px; overflow-y: auto; border-left: 1px solid #ffffff14; background: #0d1423; }
+h2 { font-size: 19px; overflow-wrap: anywhere; margin: 6px 0 0; }
+h3 { font-size: 17px; line-height: 1.4; margin: 12px 0; }
+h4 { margin: 22px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #9cacc8; }
+p { margin: 8px 0; }
+#narration, #planet-doc { white-space: pre-wrap; overflow-wrap: anywhere; }
+#narration { color: #b9c5d9; font-size: 13px; }
+#mission { background: #18253d; border: 1px solid #6489c440; border-radius: 10px; padding: 12px 14px; margin-bottom: 22px; font-size: 13px; overflow-wrap: anywhere; }
+#mission.complete { border-color: #82dcb0; }
+button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #ffffff1c; background: #ffffff05; border-radius: 7px; padding: 9px 11px; text-align: left; width: 100%; margin: 3px 0; overflow-wrap: anywhere; }
+button:hover, button:focus-visible { background: #ffffff12; border-color: #9dbdff; outline: none; }
+button small { display: block; color: #94a4be; font-size: 11px; }
+#scan { border-left: 2px solid #8bacdf; padding: 8px 12px; margin-top: 14px; }
+#signature { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: #a4d4fb; font-size: 12px; }
+#planet-doc { font-size: 13px; }
+#log { padding-left: 24px; color: #95a6c2; font: 11px/1.9 ui-monospace, monospace; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; }
+.empty { color: #74839f; font-size: 12px; }
+@media (max-width: 800px) { header { padding: 14px 18px; } main { display: block; height: auto; } #sky { height: 45dvh; } aside { border-left: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header><div><div class="eyebrow">An expedition through the SDK</div><h1>✦ STARGAZER</h1></div><span id="stats" class="eyebrow"></span></header>
+<main>
+<section id="sky" aria-label="Star chart"><div id="map" aria-hidden="true"></div><div class="map-note">Drag to pan · scroll to zoom<br>Bright: nearby · dim: explored · faint: uncharted</div><div id="sectors"></div></section>
+<aside aria-label="Flight deck">
+<div id="mission" role="status"></div>
+<div class="eyebrow" id="sector"></div>
+<h2 id="system"></h2>
+<h3 id="heading"></h3><div id="narration"></div>
+<h4>Outbound hyperlanes <span class="empty">· imports</span></h4><div id="outbound"></div>
+<h4>Inbound hyperlanes <span class="empty">· imported by</span></h4><div id="inbound"></div>
+<h4>Planets <span class="empty">· functions &amp; classes</span></h4><div id="planets"></div>
+<section id="scan" aria-label="Planet scan" hidden><code id="signature"></code><p id="planet-doc"></p></section>
+<h4>Logbook</h4><ol id="log"></ol>
+</aside>
+</main>
+<!-- ATLAS -->
+<!-- SCRIPTS -->
+</body>
+</html>
