@@ -122,7 +122,7 @@ async def dispatch(
         if prior is None:
             runner = flyte.with_runcontext(mode="remote", labels=labels)
             run = await runner.run.aio(task, **inputs)
-        elif prior.phase in _UNFINISHED:
+        elif prior.phase in _FAILED:
             runner = flyte.with_runcontext(mode="remote", labels=labels)
             run = await runner.rerun.aio(prior.name, recover=True)
         else:
@@ -132,7 +132,7 @@ async def dispatch(
     return next(iter(outputs.values()))
 
 
-_UNFINISHED = (ActionPhase.FAILED, ActionPhase.ABORTED, ActionPhase.TIMED_OUT)
+_FAILED = (ActionPhase.FAILED, ActionPhase.ABORTED, ActionPhase.TIMED_OUT)
 
 
 def _run_key(task: flyte.TaskTemplate, inputs: dict) -> str:
