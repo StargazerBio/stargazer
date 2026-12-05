@@ -6,7 +6,7 @@ created: 2026-12-04
 pr: 213
 ---
 
-Give the offline SDK expedition a galactic civilization with social identity and conflict. Infrastructure supplies the habitats; SDK inhabitants include blessed Workflow rulers and sworn Tasks, helper interns, defined Asset underclasses and the even lower raw-keyvalue population. Notebook scientists create new inhabitants and potential rulers. The missing manifest connects these factions through testimony and a consequential choice.
+Give the offline SDK expedition a galactic civilization with social identity and conflict. Infrastructure supplies the habitats; SDK inhabitants include blessed Workflow rulers and sworn Tasks, helper squires, defined Asset underclasses and the even lower raw-keyvalue population. Notebook scientists create new inhabitants and potential rulers. The missing manifest connects these factions through testimony and a consequential choice.
 
 ## Verification recipe: Explorer civilization
 
@@ -37,7 +37,7 @@ Related: [[board]]
 Measured on the generated offline HTML in the in-app browser:
 
 - EC-1: Briefing expanded successfully; Commons, Holdfasts, Fleet, Synod and notebook districts rendered the intended local transmissions.
-- EC-2: Hailed an intern, generic Asset, Alignment, bwa_mem, preprocess_sample, and notebook my_workflow. Signatures and documentation remained visible alongside fiction. The Workflow's bespoke testimony appeared in the logbook; a repeat hail left the witness count at one. Notebook prototypes showed the experimental identity.
+- EC-2: Hailed an squire, generic Asset, Alignment, bwa_mem, preprocess_sample, and notebook my_workflow. Signatures and documentation remained visible alongside fiction. The Workflow's bespoke testimony appeared in the logbook; a repeat hail left the witness count at one. Notebook prototypes showed the experimental identity.
 - EC-3: Broadcast ending reached after six jumps with four witnesses; sealed ending reached in three jumps (equal to shortest route) with one witness. Both hid the decision controls; navigation and subsequent notebook scans remained available. Browser console had no JavaScript errors.
 
 Build: existing diagrams environment ran pydeps and `cli/explorer/explore.py` against the real source graph and force-graph bundle. Direct atlas checks confirmed seven roles and eight bespoke testimonies with real source matches. JavaScript syntax, Ruff and all pre-commit hooks passed; unit suite: 347 passed, 82 deselected. Local verification server stopped after the drive. No remote apps or runs started.
