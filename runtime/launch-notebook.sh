@@ -20,7 +20,8 @@
 #      sessions into a volume notebook's folder, pin the
 #      header's Python to the image's own minor version when it pins none, so
 #      pixi's sandbox doesn't take conda-forge's newest and fail, and copy an
-#      old header's uv source for the SDK to where pixi reads it. Then start marimo on
+#      old header's uv source for the SDK to where pixi reads it. Install the
+#      notebook's environment for marimo's terminal to work in. Then start marimo on
 #      127.0.0.1:8081 in pixi's sandbox mode (the notebook's PEP 723 header
 #      drives its environment, conda and PyPI packages both), watching the
 #      notebook's file in edit mode, in a volume notebook's folder (else in
@@ -110,6 +111,21 @@ start_marimo() {
   # would install the SDK from PyPI. A failure here leaves the notebook as it is.
   python -c "import sys, sg_proxy; sg_proxy.pin_python(sys.argv[1]); sg_proxy.use_image_sdk(sys.argv[1])" "${NOTEBOOK_PATH}" \
     || echo "warning: could not check the notebook's header" >&2
+
+  # The terminal, and every agent run from it, works in the notebook's own
+  # environment, the kernel's: ~/.bashrc activates SG_NOTEBOOK_ENV as marimo
+  # activates it for the kernel. pixi keeps a script's environment at one path
+  # per notebook, so marimo's own install of this header finds it done, and a
+  # later install from the terminal updates it in place. marimo itself stays in
+  # the runtime venv. A header that doesn't install leaves the terminal in the
+  # image's environment, and marimo shows the error.
+  local env
+  if env="$(pixi install --script "${NOTEBOOK_PATH}" 2>&1 | tee /dev/stderr \
+      | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" && [[ -n "${env}" ]]; then
+    export SG_NOTEBOOK_ENV="${env}"
+  else
+    echo "warning: the notebook's environment did not install; the terminal runs in the image's" >&2
+  fi
 
   cd "${WORKDIR}"
   # `-q`: marimo's banner advertises its own port, 8081, which only the proxy
