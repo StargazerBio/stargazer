@@ -27,7 +27,7 @@ untouched. Seeded files live with the notebook and are saved with its edits.
 - **Pi**, pinned, in the notebook terminal. Its user configuration connects to the pod’s MCP server with an hour per request. It inherits provider variables declared by the notebook. Pi’s configuration and saved logins are per notebook, with no synchronization across notebooks.
 - **The [MCP server](mcp-server.md)** in a venv of its own, built from the lock and installed from `/stargazer`, for terminal clients.
 
-**Release images build on native runners.** AMD64 and ARM64 build in parallel, with separate build caches, then publish together under one release tag. Separate Docker stages build the runtime environment, SDK environment and agent tools from the release’s real manifests and source. Locked SDK dependencies install before its source is copied, so source edits reuse that dependency layer. Notebook caches are warmed from the complete SDK, then agent tools and runtime files are added. BuildKit caches package downloads when installation layers rebuild.
+**Images build on native runners.** AMD64 and ARM64 build in parallel, with separate build caches, then publish together under the commit's tag. Separate Docker stages build the runtime environment, SDK environment and agent tools from the commit’s real manifests and source. Locked SDK dependencies install before its source is copied, so source edits reuse that dependency layer. Notebook caches are warmed from the complete SDK, then agent tools and runtime files are added. BuildKit caches package downloads when installation layers rebuild.
 
 ### Where a notebook's packages come from
 
@@ -45,7 +45,9 @@ No environment is prebuilt, tutorials included, because a header can change at a
 
 ## Releases
 
-Stargazer is released by calendar: the tag `v2026.10.28` is version `2026.10.28`, and a second release that day is `2026.10.28.1`. Merging a version bump to `main` tags it and publishes the package to PyPI as `stargazer-bio` and the image to `ghcr.io/stargazerbio/stargazer` under the same tag (and `latest`), built from the same commit. So a pod manager pins one release and gets both halves, and a dashboard and the pods it launches agree on the asset keyvalues, the index and this contract.
+Every merge to `main` that changes the image (`runtime/`, `src/`, `pyproject.toml` or `pixi.lock`) publishes it as `ghcr.io/stargazerbio/stargazer:<commit sha>`, the full 40-character SHA. A pod manager pins a commit: the package comes from that commit's source archive and the pods run that commit's image, so a dashboard and the pods it launches agree on the asset keyvalues, the index and this contract.
+
+Stargazer is also released by calendar: the tag `v2026.10.28` is version `2026.10.28`, and a second release that day is `2026.10.28.1`. Merging a version bump to `main` tags it, publishes the package to PyPI as `stargazer-bio`, and tags that commit's image `v<version>` and `latest`. The image under a release tag is the one under its commit's SHA.
 
 ## The Launch
 
@@ -68,9 +70,9 @@ A pod starts as `launch-notebook.sh <mode> <path>`: `edit` or `run`, and the not
 
 ## The Pod Contract
 
-What a pod manager relies on from a release, and what it gives each pod. A change to any of it lands in a release and in the pod manager's pin bump together.
+What a pod manager relies on from a commit's image and package, and what it gives each pod. A change to any of it lands in a commit and in the pod manager's pin bump together.
 
-**The image and its command.** `ghcr.io/stargazerbio/stargazer:<tag>`, launched as `exec /usr/local/bin/launch-notebook.sh <mode> <path>` on port 8080, with a request timeout of at least 20 minutes: the page hands its sockets over every 19, so a shorter one cuts them first. Built-in notebooks are under `/stargazer/src/stargazer/notebooks/`, a workspace notebook at `/workspace/<slug>/<file>`, its own volume's mount.
+**The image and its command.** `ghcr.io/stargazerbio/stargazer:<commit sha>` (or a release tag), launched as `exec /usr/local/bin/launch-notebook.sh <mode> <path>` on port 8080, with a request timeout of at least 20 minutes: the page hands its sockets over every 19, so a shorter one cuts them first. Built-in notebooks are under `/stargazer/src/stargazer/notebooks/`, a workspace notebook at `/workspace/<slug>/<file>`, its own volume's mount.
 
 **The environment.** All optional: unset, the pod runs as it does locally.
 
@@ -92,7 +94,7 @@ What a pod manager relies on from a release, and what it gives each pod. A chang
 
 Who writes when: a pod in edit mode claims the notebook by writing its name as `holder` before it mounts, writes the manifest after each commit with the holder kept, and writes it a last time without the holder when it stops (a run-mode pod mounts a throwaway fork and writes nothing, and its edits are discarded), and the dashboard only while no pod has it (to create, copy or edit the notebook's settings, which forks the latest version, writes and finalizes a new one, or to delete it). Every write is conditional on the ETag the writer last read or wrote (`If-None-Match: *` for a new notebook's), so a refused write means someone else wrote or deleted it, and the refused writer stops and says so. Its versions stay reachable by locator. Every version is kept.
 
-**The asset keyvalues and the index** are the package's: a pod manager that lists or uploads assets does it through the same release's `stargazer.utils` and `build_asset()`, so it accepts exactly what the SDK does ([Types](types.md)).
+**The asset keyvalues and the index** are the package's: a pod manager that lists or uploads assets does it through the same commit's `stargazer.utils` and `build_asset()`, so it accepts exactly what the SDK does ([Types](types.md)).
 
 The MCP server can submit public SDK issue reports through the dashboard at
 `STARGAZER_ADMIN_URL`, authenticating with the notebook project’s existing Union

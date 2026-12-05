@@ -1,24 +1,34 @@
-# Cuts a Stargazer release when a push to main changes pyproject.toml's version
-# to one with no tag yet (`2026.10.28`, a second release that day
-# `2026.10.28.1`): tags the commit `v<version>`, then publishes the package to
-# PyPI as `stargazer-bio` and the notebook image (runtime/Dockerfile) to GHCR
-# under that tag and `latest`. Any other change to pyproject.toml finds the
-# tag already there and releases nothing. A failed publish is re-run from the
-# run's page: the tag is already pushed, so no later push retries it. Task
-# images aren't published: whoever runs a task builds its image from the
+# Every merge to main that changes the notebook image's inputs (runtime/,
+# src/, pyproject.toml, pixi.lock) builds the image (runtime/Dockerfile) and
+# publishes it to GHCR as `ghcr.io/stargazerbio/stargazer:<full commit SHA>`.
+# Infra derives the pods' image from the SHA of its archive pin of
+# `stargazer-bio` (infra's `app.deploy.notebook_image`), which is why the tag
+# is the full SHA. Union's nodes pull it straight from GHCR, which is public.
+# A merge whose pyproject.toml version has no tag yet (`2026.10.28`, a second
+# release that day `2026.10.28.1`) is also a release: it tags the commit
+# `v<version>`, publishes the package to PyPI as `stargazer-bio` (trusted
+# publishing: PyPI trusts this workflow and environment), and tags the same
+# image `v<version>` and `latest`. A failed publish is re-run from the run's
+# page: the tag is already pushed, so no later push retries it.
+# Infra tracks main by commit: after the image is published, the `pin` job
+# commits to StargazerBio/infra's main a pin of the dashboard's package, and
+# so the pods' image, on this commit. Nothing goes live until a deploy from
+# infra. It needs the `INFRA_PR_TOKEN` secret, a token that can push to
+# StargazerBio/infra.
+# Task images aren't published: whoever runs a task builds its image from the
 # domain's `env.py` header (`task_image()` in images.py).
-# Infra pins one release and takes the package and notebook image from it:
-# once both are published, the `pin` job opens the PR there that moves the
-# pin, for its owner to merge. It needs the `INFRA_PR_TOKEN` secret, a token
-# that can push branches and open PRs in StargazerBio/infra.
-# Union's nodes pull the notebook image straight from GHCR, which is public.
 name: Release
 on:
   push:
     branches: [main]
-    paths: [pyproject.toml]
+    paths: [runtime/**, src/**, pyproject.toml, pixi.lock]
 permissions:
   contents: read
+# A running run, possibly mid-release, always finishes; GitHub keeps only the
+# newest of the runs waiting behind it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -73,8 +83,6 @@ jobs:
           /tmp/sdk-check/bin/python runtime/check_package.py .
       - uses: pypa/gh-action-pypi-publish@release/v1
   image:
-    needs: check
-    if: needs.check.outputs.tag != ''
     strategy:
       fail-fast: false
       matrix:
@@ -137,42 +145,41 @@ jobs:
         env:
           TAG: ${{ needs.check.outputs.tag }}
         run: |
-          docker buildx imagetools create \
-            --tag "ghcr.io/stargazerbio/stargazer:$TAG" \
-            --tag ghcr.io/stargazerbio/stargazer:latest \
-            $(printf 'ghcr.io/stargazerbio/stargazer@sha256:%s ' *)
+          tags=(--tag "ghcr.io/stargazerbio/stargazer:$GITHUB_SHA")
+          if [ -n "$TAG" ]; then
+            tags+=(--tag "ghcr.io/stargazerbio/stargazer:$TAG" --tag ghcr.io/stargazerbio/stargazer:latest)
+          fi
+          for digest in *; do
+            sources+=("ghcr.io/stargazerbio/stargazer@sha256:$digest")
+          done
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
   pin:
-    needs: [check, package, image-manifest]
+    needs: image-manifest
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      GH_TOKEN: ${{ secrets.INFRA_PR_TOKEN }}
-      TAG: ${{ needs.check.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
           repository: StargazerBio/infra
           token: ${{ secrets.INFRA_PR_TOKEN }}
       - uses: astral-sh/setup-uv@v6
-      - name: Move infra's pin to the release
+      - name: Move infra's pin to this commit
         run: |
-          version="${TAG#v}"
-          branch="release/stargazer-$version"
-          sed -i "s/\"stargazer-bio==[^\"]*\"/\"stargazer-bio==$version\"/" pyproject.toml
-          # PyPI's index can lag the upload by a few minutes.
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            uv lock --upgrade-package stargazer-bio && break
-            [ "$attempt" = 10 ] && exit 1
-            sleep 30
-          done
+          short="${GITHUB_SHA::7}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$branch"
-          git commit -am "Pin Stargazer $version"
-          git push --force origin "$branch"
-          if [ -z "$(gh pr list --repo StargazerBio/infra --head "$branch" --json number -q '.[].number')" ]; then
-            gh pr create --repo StargazerBio/infra --base main --head "$branch" \
-              --title "Pin Stargazer $version" \
-              --body "Moves the pin to [$TAG](https://github.com/StargazerBio/stargazer/releases/tag/$TAG): the dashboard's package and the notebook pods' image."
-          fi
+          # Someone may push to infra's main between checkout and push, so a
+          # rejected push re-pins on top of theirs.
+          for _ in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            sed -i -E "s#\"stargazer-bio *(==|@)[^\"]*\"#\"stargazer-bio @ https://github.com/StargazerBio/stargazer/archive/${GITHUB_SHA}.tar.gz\"#" pyproject.toml
+            uv lock --upgrade-package stargazer-bio
+            if git diff --quiet; then
+              echo "infra already pins $short"
+              exit 0
+            fi
+            git commit -qam "Pin Stargazer $short"
+            git push origin HEAD:main && exit 0
+          done
+          exit 1
