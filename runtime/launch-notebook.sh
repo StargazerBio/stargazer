@@ -55,6 +55,10 @@ WORKSPACE_DIR="/workspace"
 # The proxy reads these to find, mount and name the notebook's volume.
 export SG_NOTEBOOK_MODE="${MODE}" SG_NOTEBOOK_PATH="${NOTEBOOK_PATH}"
 
+# The proxy's `[sg]` lines reach the pod log as they're printed, not when
+# Python's buffer for a piped stdout fills.
+export PYTHONUNBUFFERED=1
+
 # marimo (backgrounded) and the proxy (exec'd) inherit this cwd, which the
 # proxy moves into the notebook's folder once it has mounted it.
 cd "${WORKSPACE_DIR}"
@@ -72,16 +76,18 @@ WATCH=()
 
 start_marimo() {
   # A volume notebook's file isn't there until the proxy has mounted the
-  # volume, which it does in its startup, after this script has exec'd it. A
-  # mount that fails stops the proxy, so marimo is never started without one.
-  local waited=0
+  # volume, which it does in its startup, after this script has exec'd it, and
+  # which can take minutes when the previous pod died holding the notebook. So
+  # wait as long as the proxy is alive. A mount that fails stops the proxy, so
+  # marimo is never started without one. This subshell's `$$` is the script's
+  # PID, which the `exec` below keeps for the proxy, so `kill -0` holds before
+  # and after the `exec`.
   until [[ -z "${SG_NOTEBOOK_MANIFEST:-}" || -e "${NOTEBOOK_PATH}" ]]; do
-    if (( waited >= 240 )); then
-      echo "error: ${NOTEBOOK_PATH} did not appear within 2 minutes; the notebook's volume is not mounted, so marimo is not started" >&2
+    if ! kill -0 "$$" 2>/dev/null; then
+      echo "error: the proxy exited before ${NOTEBOOK_PATH} appeared; the notebook's volume is not mounted, so marimo is not started" >&2
       return 1
     fi
     sleep 0.5
-    waited=$((waited + 1))
   done
 
   # The broker mount resolves outside /workspace, hiding its parent AGENTS.md.
