@@ -11,10 +11,10 @@
 # image `v<version>` and `latest`. A failed publish is re-run from the run's
 # page: the tag is already pushed, so no later push retries it.
 # Infra tracks main by commit: after the image is published, the `pin` job
-# keeps one standing PR in StargazerBio/infra, branch `track/stargazer-main`,
-# that moves the dashboard's package and the pods' image to this commit, for
-# its owner to merge. It needs the `INFRA_PR_TOKEN` secret, a token that can
-# push branches and open PRs in StargazerBio/infra.
+# commits to StargazerBio/infra's main a pin of the dashboard's package, and
+# so the pods' image, on this commit. Nothing goes live until a deploy from
+# infra. It needs the `INFRA_PR_TOKEN` secret, a token that can push to
+# StargazerBio/infra.
 # Task images aren't published: whoever runs a task builds its image from the
 # domain's `env.py` header (`task_image()` in images.py).
 name: Release
@@ -158,8 +158,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      GH_TOKEN: ${{ secrets.INFRA_PR_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -169,20 +167,19 @@ jobs:
       - name: Move infra's pin to this commit
         run: |
           short="${GITHUB_SHA::7}"
-          branch=track/stargazer-main
-          url="https://github.com/StargazerBio/stargazer/commit/$GITHUB_SHA"
-          body="Moves the dashboard's package and the notebook pods' image to [$short]($url)."
-          sed -i -E "s#\"stargazer-bio *(==|@)[^\"]*\"#\"stargazer-bio @ https://github.com/StargazerBio/stargazer/archive/${GITHUB_SHA}.tar.gz\"#" pyproject.toml
-          uv lock --upgrade-package stargazer-bio
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch"
-          git commit -am "Pin Stargazer $short"
-          git push --force origin "$branch"
-          if [ -z "$(gh pr list --repo StargazerBio/infra --head "$branch" --json number -q '.[].number')" ]; then
-            gh pr create --repo StargazerBio/infra --base main --head "$branch" \
-              --title "Pin Stargazer $short" --body "$body"
-          else
-            gh pr edit "$branch" --repo StargazerBio/infra \
-              --title "Pin Stargazer $short" --body "$body"
-          fi
+          # Someone may push to infra's main between checkout and push, so a
+          # rejected push re-pins on top of theirs.
+          for _ in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            sed -i -E "s#\"stargazer-bio *(==|@)[^\"]*\"#\"stargazer-bio @ https://github.com/StargazerBio/stargazer/archive/${GITHUB_SHA}.tar.gz\"#" pyproject.toml
+            uv lock --upgrade-package stargazer-bio
+            if git diff --quiet; then
+              echo "infra already pins $short"
+              exit 0
+            fi
+            git commit -qam "Pin Stargazer $short"
+            git push origin HEAD:main && exit 0
+          done
+          exit 1

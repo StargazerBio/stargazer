@@ -150,7 +150,7 @@ The project follows this structure:
   - `dsql/` - The dsql tier: the index tests against the real Aurora DSQL cluster, as its admin
   - Each top-level directory here belongs to exactly one tier (`TIERS` in `conftest.py`); the `write-tests` skill's Test Tiers says how each runs. A bare `pixi run pytest` is the `unit` tier and runs in pre-commit
 - `cli/` - Developer scripts: `docker_task_tests.py` (the tasks tier), `lock_envs.py` (the locks images install, with Flyte's pixi), `upload_to_pinata.py`, `diagrams.sh`, `wiki_lint.py` (see `cli/README.md`)
-- `.github/workflows/` - CI: `release.yml` (every image-changing merge publishes the image to GHCR under its SHA and updates infra's pin PR; a calendar version also publishes the package to PyPI) and `docs.yml` (the docs site)
+- `.github/workflows/` - CI: `release.yml` (every image-changing merge publishes the image to GHCR under its SHA and pins it on infra's `main`; a calendar version also publishes the package to PyPI) and `docs.yml` (the docs site)
 - `docs/` - Project documentation
   - `architecture/` - System design and contracts
   - `guides/` - Step-by-step walkthroughs with code examples
