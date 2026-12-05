@@ -1,6 +1,6 @@
 ---
 title: per-merge-images
-status: review
+status: done
 priority: high
 created: 2026-12-05
 pr: 215
@@ -25,6 +25,14 @@ Order: infra's PR merges first, since a pin PR merged without it would pair a co
 
 - infra: a unit test that `notebook_image()` maps an archive-URL install to the SHA tag and a PyPI install to the version tag. On the tenant, deploy the test account's dashboard from an infra worktree pinned to a `main` commit's archive whose `:<sha>` image exists, launch a notebook, and confirm the pod's image digest is that tag's.
 - stargazer: `actionlint` on `release.yml`. The first merge after this lands is the real check: its run publishes `:<sha>` and commits the pin to infra's `main`, and a docs-only merge starts no run.
+
+## Outcome
+
+Shipped in StargazerBio/stargazer#215 and #216 and StargazerBio/infra#85. #215 changed only the workflow and docs, so it started no run; #216 added `release.yml` to its own path filter, and its merge ran the first per-merge build.
+
+Verified on the tenant, 2026-12-05 (measured): release run 47583877569 passed every job (`package` skipped, no version bump), published `ghcr.io/stargazerbio/stargazer:a14f5fc75b52928f1c0f2d33921c63d301f43102` (`sha256:41079a3d…`) and committed `Pin Stargazer a14f5fc` to infra's `main`. From that checkout, `notebook_image()` resolved the `:a14f5fc…` tag, and the test account's dashboard deployed as version `2026.12.4-a14f5fc-a383f95` with `STARGAZER_NOTEBOOK_IMAGE` at that digest. A launched `assets` editor pod ran `sha256:41079a3d…` and marimo loaded. The notebook app was stopped afterwards.
+
+Left: nothing.
 
 PRs: StargazerBio/stargazer#215 (workflow, docs) and StargazerBio/infra#85 (the image follows the pin; merges first). The tenant check waits for the first image-changing merge after #215.
 
