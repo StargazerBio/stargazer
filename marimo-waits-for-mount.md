@@ -1,8 +1,9 @@
 ---
 title: marimo-waits-for-mount
-status: doing
+status: review
 priority: high
 created: 2026-12-04
+pr: 209
 ---
 
 A notebook relaunched after its previous edit pod died without a final save
@@ -24,12 +25,18 @@ either: it `print`s to a pipe without flushing.
 
 On `fix/marimo-waits-for-mount`:
 
-- [ ] `runtime/launch-notebook.sh`: marimo waits for the notebook file for
+- [x] `runtime/launch-notebook.sh`: marimo waits for the notebook file for
       as long as the proxy is alive, not a fixed 2 minutes. A mount that
       fails already stops the proxy, so marimo never waits on nothing.
-- [ ] The proxy's output reaches the pod log as it's printed.
-- [ ] Docs: `docs/architecture/runtime.md` if it states the wait.
-- [ ] Verified in the built image with a mount that lands after 2 minutes,
+- [x] The proxy's output reaches the pod log as it's printed.
+- [x] Docs: `docs/architecture/runtime.md` if it states the wait.
+- [x] Verified in the built image with a mount that lands after 2 minutes,
       and with a proxy that dies before mounting.
+
+## Verification recipe
+
+Build the image from the branch and run `launch-notebook.sh edit <notebook>` with `SG_NOTEBOOK_MANIFEST` set and a stand-in `uvicorn` first on `PATH`: one that creates the notebook file after 150 s (expect marimo on 8081 after it appears, where `main`'s script prints `did not appear within 2 minutes`), and one that exits after 5 s without it (expect `the proxy exited before … appeared` and no marimo). A Python child printing an `[sg]` line through a pipe arrives at once. On the tenant, the case to watch: a relaunch after an edit pod died holding the notebook logs `[sg] waiting for …`, then `took over`, then `mounted`, and the editor loads.
+
+Ran 2026-12-05 in the built image: all passed (stargazer PR 209).
 
 Related: [[board]], [[relaunch-save-race]], [[unlimited-tier]]
