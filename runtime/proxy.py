@@ -138,8 +138,7 @@ _STRIPPED_PREFIXES = ("x-user-",)
 _STRIPPED_HEADERS = {"host", "cookie"}
 
 # The script that hands the page's sockets over before the platform cuts them,
-# spliced into every marimo
-# HTML page before </body>. Kept as a static asset (sockets.html) so it gets
+# spliced into every marimo HTML page before </body>. Kept as a static asset (sockets.html) so it gets
 # real HTML/JS tooling instead of living as a Python string. Read once at
 # import. In the image it's baked next to this module (runtime/Dockerfile), so
 # resolving it relative to __file__ works both in-repo and in-pod.
@@ -776,9 +775,8 @@ _channels: dict[str, _Channel] = {}
 class _Channel:
     """One upstream, carried by a browser connection and then its successors.
 
-    The upstream is anything with `send(frame)`, async iteration over its
-    frames and `close()`: marimo's socket. Frames from
-    the upstream go to the connection carrying the channel, under `_lock`, so a
+    The upstream, marimo's socket, has `send(frame)`, async iteration over its
+    frames and `close()`. Frames from the upstream go to the connection carrying the channel, under `_lock`, so a
     handover never splits one. The channel ends, closing its upstream and its
     connection, when the upstream ends, or when its connection does with no
     successor waiting.
