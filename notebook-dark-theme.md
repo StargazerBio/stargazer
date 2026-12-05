@@ -1,6 +1,6 @@
 ---
 title: notebook-dark-theme
-status: review
+status: done
 priority: normal
 created: 2026-12-03
 pr: 206
@@ -36,5 +36,9 @@ On `feat/notebook-dark-theme`:
 Build `docker buildx build --platform linux/arm64 -f runtime/Dockerfile -t stargazer:notebook-dark-theme --load .` and serve a tutorial through the proxy in edit and run mode (contributing guide). Expect marimo's `<style title='marimo-custom'>` block and `"theme": "dark"` in each page, and in the browser a `#0c0d10` body, `--primary` `#b9a0ec` and IBM Plex Sans. A POST with a wrong `Marimo-Server-Token` still returns 401 with `x-stargazer-reload: true`. Stop the containers.
 
 Ran 2026-12-03: all passed (stargazer PR 206). Locks: only marimo moved, task-image locks unchanged.
+
+## Outcome
+
+Shipped in stargazer PR 206 (merge `b6193767`): marimo 0.26.1, and hosted notebooks open in marimo's dark theme with `runtime/marimo.css` mapping the dashboard's palette and IBM Plex onto it, through marimo's own `custom_css`. Verified per the recipe above in a locally built arm64 image, edit and run mode, in the browser. Ships to hosted pods with release 2026.12.4. Left: the editor's syntax colours are marimo's own; the amd64 image wasn't built locally.
 
 Related: [[board]], [[stale-notebook-session]], [[marimo-server-layer-symlinks]]
