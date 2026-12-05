@@ -1,6 +1,6 @@
 # Every merge to main that changes the notebook image's inputs (runtime/,
-# src/, pyproject.toml, pixi.lock) builds the image (runtime/Dockerfile) and
-# publishes it to GHCR as `ghcr.io/stargazerbio/stargazer:<full commit SHA>`.
+# src/, pyproject.toml, pixi.lock) or this workflow builds the image
+# (runtime/Dockerfile) and publishes it to GHCR as `ghcr.io/stargazerbio/stargazer:<full commit SHA>`.
 # Infra derives the pods' image from the SHA of its archive pin of
 # `stargazer-bio` (infra's `app.deploy.notebook_image`), which is why the tag
 # is the full SHA. Union's nodes pull it straight from GHCR, which is public.
@@ -21,7 +21,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [runtime/**, src/**, pyproject.toml, pixi.lock]
+    paths: [runtime/**, src/**, pyproject.toml, pixi.lock, .github/workflows/release.yml]
 permissions:
   contents: read
 # A running run, possibly mid-release, always finishes; GitHub keeps only the

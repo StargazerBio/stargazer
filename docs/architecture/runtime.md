@@ -45,7 +45,7 @@ No environment is prebuilt, tutorials included, because a header can change at a
 
 ## Releases
 
-Every merge to `main` that changes the image (`runtime/`, `src/`, `pyproject.toml` or `pixi.lock`) publishes it as `ghcr.io/stargazerbio/stargazer:<commit sha>`, the full 40-character SHA. A pod manager pins a commit: the package comes from that commit's source archive and the pods run that commit's image, so a dashboard and the pods it launches agree on the asset keyvalues, the index and this contract.
+Every merge to `main` that changes the image (`runtime/`, `src/`, `pyproject.toml` or `pixi.lock`) or how it is published (`.github/workflows/release.yml`) publishes it as `ghcr.io/stargazerbio/stargazer:<commit sha>`, the full 40-character SHA. A pod manager pins a commit: the package comes from that commit's source archive and the pods run that commit's image, so a dashboard and the pods it launches agree on the asset keyvalues, the index and this contract.
 
 Stargazer is also released by calendar: the tag `v2026.10.28` is version `2026.10.28`, and a second release that day is `2026.10.28.1`. Merging a version bump to `main` tags it, publishes the package to PyPI as `stargazer-bio`, and tags that commit's image `v<version>` and `latest`. The image under a release tag is the one under its commit's SHA.
 
