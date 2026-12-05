@@ -31,12 +31,28 @@ def describe(path: Path) -> dict:
                 f"{node.name}[{', '.join(map(ast.unparse, node.type_params))}]",
                 1,
             )
+        decorated_task = any(
+            isinstance(decorator, ast.Attribute)
+            and decorator.attr == "task"
+            or isinstance(decorator, ast.Call)
+            and isinstance(decorator.func, ast.Attribute)
+            and decorator.func.attr == "task"
+            for decorator in node.decorator_list
+        )
+        role = "citizen" if isinstance(node, ast.ClassDef) else "intern"
+        if "notebooks" in path.parts:
+            role = "scientist"
+        elif decorated_task:
+            role = "workflow" if "workflows" in path.parts else "task"
+        elif isinstance(node, ast.ClassDef) and "assets" in path.parts:
+            role = "raw" if node.name == "Asset" else "asset"
         doc = ast.get_docstring(node) or ""
         planets.append(
             {
                 "name": node.name,
                 "kind": "class" if isinstance(node, ast.ClassDef) else "function",
                 "signature": signature,
+                "role": role,
                 "summary": doc.splitlines()[0] if doc else "",
                 "docstring": doc,
             }
@@ -82,7 +98,10 @@ def main() -> None:
         "<", "\\u003c"
     )
     vendor = Path(sys.argv[2]).read_text(encoding="utf-8")
-    script = (directory / "explore.js").read_text(encoding="utf-8")
+    script = "\n".join(
+        (directory / name).read_text(encoding="utf-8")
+        for name in ("lore.js", "explore.js")
+    )
     template = (directory / "explore.html").read_text(encoding="utf-8")
     # Escaping closing tags prevents source docstrings or vendor text from
     # terminating inline script elements inside the HTML parser.
