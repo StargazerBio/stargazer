@@ -142,10 +142,10 @@ point from importer to imported. The options every diagram shares are under
 `[tool.pydeps]` in `pyproject.toml`. The standard set takes about a minute
 with every extra installed.
 
-## explore.sh
+## explorer/explore.sh
 
 Builds `diagrams/explore.html`, a self-contained space adventure through the
-SDK. Run `cli/explore.sh`, then open the page in a browser; it works offline.
+SDK. Run `cli/explorer/explore.sh`, then open the page in a browser; it works offline.
 Jump between imports, scan functions and classes, and find a distant mission
 system. The chart reveals systems as you visit them and the logbook records
 your route, with a shortest-path comparison when you arrive.

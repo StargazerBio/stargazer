@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build an offline SDK expedition beside the import diagrams.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 export PYTHONPATH=src
 
 # Resolve from the main checkout so this also works inside nested worktrees.
@@ -16,5 +16,5 @@ deps="$(mktemp "$PWD/diagrams/explore-deps.XXXXXX")"
 trap 'rm -f "$deps"' EXIT
 # pydeps 3 only writes --deps-output when --show-deps is enabled.
 pixi run -e diagrams pydeps src/stargazer --no-output --show-deps --deps-output "$deps"
-pixi run -e diagrams python cli/explore.py "$deps" "$vendor"
+pixi run -e diagrams python cli/explorer/explore.py "$deps" "$vendor"
 echo "diagrams/explore.html"

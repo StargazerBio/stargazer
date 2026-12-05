@@ -75,14 +75,15 @@ def atlas(dependencies: dict, root: Path) -> dict:
 
 def main() -> None:
     """Inline the atlas, renderer, and interface into one portable HTML file."""
-    root = Path(__file__).resolve().parent.parent
+    directory = Path(__file__).resolve().parent
+    root = directory.parent.parent
     dependencies = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     data = json.dumps(atlas(dependencies, root), ensure_ascii=True).replace(
         "<", "\\u003c"
     )
     vendor = Path(sys.argv[2]).read_text(encoding="utf-8")
-    script = (root / "cli/explore.js").read_text(encoding="utf-8")
-    template = (root / "cli/explore.html").read_text(encoding="utf-8")
+    script = (directory / "explore.js").read_text(encoding="utf-8")
+    template = (directory / "explore.html").read_text(encoding="utf-8")
     # Escaping closing tags prevents source docstrings or vendor text from
     # terminating inline script elements inside the HTML parser.
     page = template.replace(
