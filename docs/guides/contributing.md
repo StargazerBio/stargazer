@@ -116,6 +116,6 @@ Merges to `main` publish it; the tag above lets `docker run` resolve your local 
 
 ## Releasing
 
-Every merge to `main` that changes `runtime/`, `src/`, `pyproject.toml` or `pixi.lock` makes the **Release** workflow (`.github/workflows/release.yml`) publish the notebook image to `ghcr.io/stargazerbio/stargazer` under the commit's full SHA, then commit to `StargazerBio/infra`'s `main` a pin of the package and the pods' image on that commit. It needs the repository secret `INFRA_PR_TOKEN`, a token that can push to that repository. The hosted dashboard picks the commit up at its next deploy from infra.
+Every merge to `main` that changes `runtime/`, `src/`, `pyproject.toml`, `pixi.lock` or the **Release** workflow itself (`.github/workflows/release.yml`) makes it publish the notebook image to `ghcr.io/stargazerbio/stargazer` under the commit's full SHA, then commit to `StargazerBio/infra`'s `main` a pin of the package and the pods' image on that commit. It needs the repository secret `INFRA_PR_TOKEN`, a token that can push to that repository. The hosted dashboard picks the commit up at its next deploy from infra.
 
 A release is named by its date. Set `version` in `pyproject.toml` to today's date (`2026.11.27`, or `2026.11.27.1` for a second release that day) in a PR. Merging it also releases: the workflow sees a version with no tag yet, tags the merge commit `v<version>`, publishes the package to PyPI as `stargazer-bio`, and tags the image `v<version>` and `latest`. If a publish fails, re-run the failed jobs from the run's page.
