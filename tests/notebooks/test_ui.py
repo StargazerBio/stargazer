@@ -11,6 +11,8 @@ import marimo as mo
 import pytest
 from flyte._initialize import get_init_config, init_config_context
 from flyte._internal.resolvers.default import DefaultTaskResolver
+from flyte.models import ActionPhase
+from flyte.remote import Run
 
 import stargazer.tasks.general.samtools as samtools_tasks
 from stargazer import config, images
@@ -51,6 +53,26 @@ def _remote_run(stored, waited=None):
         wait=SimpleNamespace(aio=wait),
         typed_outputs=SimpleNamespace(aio=typed_outputs),
     )
+
+
+def _prior_runs(monkeypatch, *runs):
+    """Make `Run.listall` yield `runs`, and log the filters it was asked with."""
+    asked = []
+
+    async def listall(**kwargs):
+        """Yield the runs a label lookup finds."""
+        asked.append(kwargs)
+        for run in runs:
+            yield run
+
+    monkeypatch.setattr(Run, "listall", SimpleNamespace(aio=listall))
+    return asked
+
+
+@pytest.fixture(autouse=True)
+def no_prior_runs(monkeypatch):
+    """Cluster dispatches find no run to recover unless a test says otherwise."""
+    _prior_runs(monkeypatch)
 
 
 def _record_modes(monkeypatch, runner_for):
@@ -283,6 +305,97 @@ async def test_hosted_submission_is_labeled_and_linked_before_wait(monkeypatch):
     monkeypatch.setattr(mo.output, "append", displayed.append)
     where = mo.ui.radio(options=run_location().options, value="On the cluster")
     assert await dispatch(where, add_one, x=6) == 7
-    assert submitted == [
-        {"mode": "remote", "labels": {"stargazer-notebook": "analysis"}}
+    assert len(submitted) == 1
+    assert submitted[0]["mode"] == "remote"
+    assert submitted[0]["labels"].pop("stargazer-run")
+    assert submitted[0]["labels"] == {"stargazer-notebook": "analysis"}
+
+
+def _labels_of_submission(monkeypatch):
+    """Patch `flyte.with_runcontext` to log the labels each submission carries."""
+    labels = []
+
+    async def submit(task, **inputs):
+        """Hand back a finished run."""
+        return _remote_run("7")
+
+    def runner(**kwargs):
+        """Log the labels."""
+        labels.append(kwargs["labels"])
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+    return labels
+
+
+@pytest.mark.parametrize(
+    "phase", [ActionPhase.RUNNING, ActionPhase.QUEUED, ActionPhase.SUCCEEDED]
+)
+async def test_redispatch_attaches_to_the_run_under_its_key(monkeypatch, phase):
+    """Re-running a cell finds the run its inputs already started, whether it is
+    still going or has finished, and returns its output without submitting."""
+    labels = _labels_of_submission(monkeypatch)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    assert await dispatch(where, add_one, x=1) == 7
+    key = labels[0]["stargazer-run"]
+    labels.clear()
+    prior = _remote_run("9")
+    prior.phase = phase
+    asked = _prior_runs(monkeypatch, prior)
+
+    assert await dispatch(where, add_one, x=1) == 9
+    assert labels == []
+    assert asked == [
+        {
+            "with_labels": {"stargazer-run": key},
+            "sort_by": ("created_at", "desc"),
+            "limit": 1,
+        }
     ]
+
+
+@pytest.mark.parametrize(
+    "phase", [ActionPhase.FAILED, ActionPhase.ABORTED, ActionPhase.TIMED_OUT]
+)
+async def test_redispatch_recovers_a_failed_run(monkeypatch, phase):
+    """A run under the key that did not finish is recovered, reusing its succeeded
+    actions, under the same key; nothing is submitted fresh."""
+    labels = _labels_of_submission(monkeypatch)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    await dispatch(where, add_one, x=1)
+    key = labels[0]["stargazer-run"]
+    labels.clear()
+    failed = _remote_run("0")
+    failed.phase = phase
+    failed.name = "failed-run"
+    _prior_runs(monkeypatch, failed)
+    recovered = []
+
+    async def rerun(name, recover):
+        """Record the recovery and hand back the new run."""
+        recovered.append((name, recover))
+        return _remote_run("11")
+
+    def runner(**kwargs):
+        """Log the labels the recovered run carries."""
+        labels.append(kwargs["labels"])
+        return SimpleNamespace(rerun=SimpleNamespace(aio=rerun))
+
+    monkeypatch.setattr(flyte, "with_runcontext", runner)
+
+    assert await dispatch(where, add_one, x=1) == 11
+    assert recovered == [("failed-run", True)]
+    assert labels == [{"stargazer-run": key}]
+
+
+async def test_run_key_follows_the_task_and_its_inputs(monkeypatch):
+    """Same inputs, same key; other inputs, another."""
+    labels = _labels_of_submission(monkeypatch)
+    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    await dispatch(where, add_one, x=1)
+    await dispatch(where, add_one, x=1)
+    await dispatch(where, add_one, x=2)
+    keys = [label["stargazer-run"] for label in labels]
+    assert keys[0] == keys[1]
+    assert keys[0] != keys[2]
+    assert len(keys[0]) == 32

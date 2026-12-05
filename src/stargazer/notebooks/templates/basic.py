@@ -256,7 +256,8 @@ def _():
 
                 **On this machine** runs the workflow in the notebook's
                 own process. **On the cluster** submits it as a run and
-                waits for it to finish.
+                waits for it to finish; re-running this cell picks that
+                run back up instead of starting over.
                 """
             ),
             where,
