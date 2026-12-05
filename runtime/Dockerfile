@@ -5,12 +5,10 @@
 # `docker run` gets the entrypoint below, which opens the notebooks locally.
 # Built from the repo root: `docker build -f runtime/Dockerfile .`
 
-# The agents for marimo's agent panel, pinned: Claude Code's Agent Client
-# Protocol adapter, with the Claude Code binary its agent SDK ships, and
-# OpenCode, a native binary that speaks the protocol itself. Node is copied
-# into the image below. Pi is installed for the notebook terminal.
+# The agents for marimo's terminal, pinned: Claude Code and OpenCode, native
+# binaries, and Pi. Node is copied into the image below.
 FROM node:22.23.4-bookworm-slim AS agent
-RUN npm install -g --omit=dev @agentclientprotocol/claude-agent-acp@0.99.1 \
+RUN npm install -g --omit=dev @anthropic-ai/claude-code@2.1.312 \
         opencode-ai@1.19.5 @earendil-works/pi-coding-agent@1.7.0 \
     && npm cache clean --force
 
@@ -138,20 +136,18 @@ RUN env="$(pixi install --script /stargazer/src/stargazer/notebooks/templates/ba
 
 USER root
 
-# `claude` on PATH, for `/login` in marimo's terminal, is the binary the agent
-# runs, so the two are one version; the pin only holds with auto-update off.
+# `claude` on PATH, for marimo's terminal: the package's native binary (npm
+# installs the platform package matching the image's libc and arch, and its
+# postinstall links it as bin/claude.exe). The pin only holds with auto-update
+# off.
 COPY --from=agent /usr/local/bin/node /usr/local/bin/
-COPY --from=agent /usr/local/lib/node_modules/@agentclientprotocol \
-    /usr/local/lib/node_modules/@agentclientprotocol
+COPY --from=agent /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe \
+    /usr/local/bin/claude
 COPY --from=agent /usr/local/lib/node_modules/@earendil-works \
     /usr/local/lib/node_modules/@earendil-works
 COPY --from=agent /usr/local/lib/node_modules/opencode-ai/bin/opencode.exe \
     /usr/local/bin/opencode
-RUN ACP=/usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp \
-    && ln -s "$ACP/dist/index.js" /usr/local/bin/claude-agent-acp \
-    && ln -s "$(ls -d "$ACP"/node_modules/@anthropic-ai/claude-agent-sdk-linux-* \
-        | grep -v musl)/claude" /usr/local/bin/claude \
-    && claude --version && claude-agent-acp --help >/dev/null \
+RUN claude --version \
     && opencode --version \
     && ln -s /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /usr/local/bin/pi \
     && pi --version

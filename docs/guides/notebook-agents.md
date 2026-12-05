@@ -25,10 +25,9 @@ Locally, run `claude` in the terminal: it signs in for as long as the container 
 
 ## Starting a Session
 
-The external Agents tab is hidden by default because its stock setup commands
-expect separate ports that hosted notebooks do not expose. Use the notebook
-terminal for agents; marimo’s regular AI chat remains available. Claude Code
-and Pi are preconfigured to connect to the notebook’s Stargazer MCP server.
+Agents run in the notebook terminal; marimo’s regular AI chat remains
+available. Claude Code and Pi are preconfigured to connect to the notebook’s
+Stargazer MCP server.
 
 Agent conversations, settings and saved sign-ins are kept with each workspace notebook and are available when it is reopened.
 

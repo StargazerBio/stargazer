@@ -3,9 +3,9 @@
 The proxy is baked into the notebook image as a standalone module; here we
 import it directly. Covered: what the proxy forwards from the platform-forwarded
 `X-User-Subject`, the signed-token gate on Union, what is (not) forwarded to
-marimo, the starting page while marimo is cold, the agent bridge, agent-redirect
-and refused-write banner injection and streaming passthrough, the notebook
-manifest's conditional writes against an in-memory object store. The
+marimo, the starting page while marimo is cold, the socket handover across
+connections, socket-handover and refused-write banner injection, streaming
+passthrough, the notebook manifest's conditional writes against an in-memory object store. The
 upstream marimo server is faked with an `httpx.MockTransport` installed as the
 proxy's shared upstream client. The volume mount itself needs Union's broker and
 isn't covered here.
@@ -14,10 +14,8 @@ isn't covered here.
 import asyncio
 import json
 import os
-import sys
 import threading
 import time
-from typing import ClassVar
 
 import httpx
 import obstore
@@ -141,13 +139,13 @@ def test_on_union_only_a_valid_owner_or_admin_token_reaches_marimo(
     assert (recorder != {}) == (status == 200)
 
 
-def test_on_union_the_agent_needs_a_token(on_union):
-    """The agent websocket runs commands in the pod: forged headers don't open it."""
+def test_on_union_a_websocket_needs_a_token(on_union):
+    """The terminal's websocket runs commands in the pod: forged headers don't open it."""
     client = TestClient(proxy.asgi_app, headers={"X-User-Subject": OWNER})
 
     with (
         pytest.raises(WebSocketDisconnect) as exc,
-        client.websocket_connect("/__sg__/agent/claude"),
+        client.websocket_connect("/ws?session_id=s_1"),
     ):
         pass
     assert exc.value.code == 1008
@@ -205,198 +203,8 @@ def test_non_html_request_gets_plain_503_while_marimo_is_cold(owner_client, upst
 
 
 # ---------------------------------------------------------------------------
-# Agent bridge — stdio relay + secret scrub
-# ---------------------------------------------------------------------------
-
-
-def test_agent_env_scrubs_named_secrets(monkeypatch):
-    """Named secrets stay out of the agent's environment."""
-    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
-    monkeypatch.setenv("PINATA_GATEWAY", "https://dweb.link")  # not a secret
-
-    env = proxy._agent_env()
-
-    assert "PINATA_JWT" not in env
-    assert env["PINATA_GATEWAY"] == "https://dweb.link"
-
-
-def test_agent_env_keeps_the_claude_sign_in_token(monkeypatch):
-    """The agent's own sign-in reaches it; every other secret-shaped var still doesn't."""
-    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-abc")
-    monkeypatch.setenv("SOME_TOKEN", "x")
-    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
-
-    env = proxy._agent_env()
-
-    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-abc"
-    assert "SOME_TOKEN" not in env
-    assert "PINATA_JWT" not in env
-
-
-def test_agent_env_scrubs_secret_shaped_suffixes(monkeypatch):
-    """Future secret-shaped vars are dropped by suffix without an explicit entry."""
-    monkeypatch.setenv("SOME_API_TOKEN", "x")
-    monkeypatch.setenv("DB_PASSWORD", "x")
-    monkeypatch.setenv("SIGNING_KEY", "x")
-    monkeypatch.setenv("WEBHOOK_SECRET", "x")
-    monkeypatch.setenv("THIRDPARTY_JWT", "x")
-    monkeypatch.setenv("HARMLESS_VALUE", "keep")
-
-    env = proxy._agent_env()
-
-    for leaked in (
-        "SOME_API_TOKEN",
-        "DB_PASSWORD",
-        "SIGNING_KEY",
-        "WEBHOOK_SECRET",
-        "THIRDPARTY_JWT",
-    ):
-        assert leaked not in env
-    assert env["HARMLESS_VALUE"] == "keep"
-
-
-# Stands in for `claude-agent-acp`: answers each line on stdin with one line
-# naming what it got and whether it can see the Pinata key.
-_FAKE_AGENT = """
-import json, os, sys
-for line in sys.stdin:
-    print(json.dumps({"got": line.rstrip("\\n"), "pinata": os.environ.get("PINATA_JWT")}), flush=True)
-"""
-
-
-def test_agent_bridge_relays_lines_to_the_agent_process(owner_client, monkeypatch):
-    """Each message, text or binary as marimo sends it, is a line on the agent's stdin; each stdout line is a message."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, "opencode", [sys.executable, "-c", _FAKE_AGENT]
-    )
-    monkeypatch.setenv("PINATA_JWT", "pinata-secret")
-
-    with owner_client.websocket_connect("/__sg__/agent/opencode") as ws:
-        ws.send_text('{"jsonrpc":"2.0","id":1,"method":"initialize"}')
-        first = json.loads(ws.receive_text())
-        ws.send_bytes(b'{"jsonrpc":"2.0","id":2}')
-        second = json.loads(ws.receive_text())
-
-    assert first == {
-        "got": '{"jsonrpc":"2.0","id":1,"method":"initialize"}',
-        "pinata": None,
-    }
-    assert second["got"] == '{"jsonrpc":"2.0","id":2}'
-
-
-def test_agent_bridge_adds_the_stargazer_server_to_each_session(
-    owner_client, monkeypatch
-):
-    """A session request reaches the agent with the pod's MCP server beside the panel's own."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, "claude", [sys.executable, "-c", _FAKE_AGENT]
-    )
-    theirs = {"name": "theirs", "command": "theirs-mcp", "args": [], "env": []}
-
-    with owner_client.websocket_connect("/__sg__/agent/claude") as ws:
-        ws.send_bytes(
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "session/new",
-                    "params": {"cwd": "/workspace", "mcpServers": []},
-                }
-            ).encode()
-        )
-        new = json.loads(json.loads(ws.receive_text())["got"])
-        ws.send_bytes(
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 2,
-                    "method": "session/load",
-                    "params": {"sessionId": "s", "mcpServers": [theirs]},
-                }
-            ).encode()
-        )
-        load = json.loads(json.loads(ws.receive_text())["got"])
-
-    stargazer = {
-        "type": "http",
-        "name": "stargazer",
-        "url": "http://127.0.0.1:8000/mcp",
-        "headers": [],
-    }
-    assert new["params"] == {"cwd": "/workspace", "mcpServers": [stargazer]}
-    assert load["params"]["mcpServers"] == [theirs, stargazer]
-
-
-def test_agent_bridge_refuses_an_agent_it_does_not_run(owner_client):
-    """Only the agents the image installs can be started."""
-    with (
-        pytest.raises(WebSocketDisconnect) as exc,
-        owner_client.websocket_connect("/__sg__/agent/bash"),
-    ):
-        pass
-    assert exc.value.code == 1008
-
-
-def test_agent_bridge_closes_when_the_agent_exits(owner_client, monkeypatch):
-    """An agent that dies takes the panel's connection with it."""
-    monkeypatch.setitem(proxy.AGENT_COMMANDS, "claude", [sys.executable, "-c", "pass"])
-
-    with (
-        owner_client.websocket_connect("/__sg__/agent/claude") as ws,
-        pytest.raises(WebSocketDisconnect),
-    ):
-        ws.receive_text()
-
-
-class _DroppedPanel:
-    """A panel connection whose client hung up without a close frame."""
-
-    query_params: ClassVar[dict[str, str]] = {}
-
-    async def accept(self) -> None:
-        """Accept, as starlette's WebSocket does."""
-
-    async def receive(self) -> dict:
-        """The disconnect message starlette hands over when the client is gone."""
-        return {"type": "websocket.disconnect", "code": 1006}
-
-    async def send_text(self, text: str) -> None:
-        """Drop what the agent prints."""
-
-    async def close(self, code: int = 1000) -> None:
-        """Raise as starlette does on a socket the client already dropped."""
-        raise WebSocketDisconnect(code=1006)
-
-
-async def test_agent_bridge_returns_when_the_panel_hung_up(monkeypatch):
-    """A client that drops the connection ends the bridge without an error."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, "claude", [sys.executable, "-c", _FAKE_AGENT]
-    )
-
-    await proxy.agent_bridge(_DroppedPanel(), "claude")
-
-
-# ---------------------------------------------------------------------------
 # Handing a channel over to a successor connection
 # ---------------------------------------------------------------------------
-
-# Answers each line with its process id, the line's number and the line, so a
-# test can tell whether two connections reached the same process, and in what
-# order its lines arrived.
-_COUNTING_AGENT = """
-import os, sys
-for n, line in enumerate(sys.stdin, 1):
-    print(os.getpid(), n, line.rstrip(), flush=True)
-"""
-
-
-@pytest.fixture
-def counting_agent(monkeypatch):
-    """`claude` is the counting agent."""
-    monkeypatch.setitem(
-        proxy.AGENT_COMMANDS, "claude", [sys.executable, "-c", _COUNTING_AGENT]
-    )
 
 
 @pytest.fixture
@@ -417,54 +225,6 @@ def live_proxy():
     yield f"ws://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
     server.should_exit = True
     thread.join(5)
-
-
-def test_a_successor_connection_takes_over_the_agent(live_proxy, counting_agent):
-    """The successor reaches the same agent process, and the old connection is closed with 4000."""
-    url = f"{live_proxy}/__sg__/agent/claude?__sg_rid=r1"
-    with connect(url) as old:
-        old.send("a")
-        pid, _, _ = old.recv(timeout=5).split()
-        old.send("b")
-        assert old.recv(timeout=5) == f"{pid} 2 b"
-        with connect(f"{url}&__sg_resume=2") as new:
-            with pytest.raises(ConnectionClosed) as closed:
-                old.recv(timeout=5)
-            new.send("c")
-            assert new.recv(timeout=5) == f"{pid} 3 c"
-    assert closed.value.rcvd.code == 4000
-
-
-def test_a_successor_waits_for_what_the_old_connection_sent(live_proxy, counting_agent):
-    """A frame the page sent on the old connection reaches the agent before any sent on the successor."""
-    url = f"{live_proxy}/__sg__/agent/claude?__sg_rid=r2"
-    with connect(url) as old:
-        old.send("a")
-        pid, _, _ = old.recv(timeout=5).split()
-        with connect(f"{url}&__sg_resume=2") as new:
-            new.send("c")
-            old.send("b")
-            with pytest.raises(ConnectionClosed):
-                while True:
-                    old.recv(timeout=5)
-            heard = [new.recv(timeout=5)]
-            if heard[0] != f"{pid} 3 c":
-                heard.append(new.recv(timeout=5))
-    assert heard[-1] == f"{pid} 3 c"
-
-
-def test_taking_over_a_channel_that_is_gone_is_refused(live_proxy, counting_agent):
-    """A channel whose connection closed with no successor ends with it."""
-    url = f"{live_proxy}/__sg__/agent/claude?__sg_rid=r3"
-    with connect(url) as ws:
-        ws.send("a")
-        ws.recv(timeout=5)
-    with (
-        connect(f"{url}&__sg_resume=0") as late,
-        pytest.raises(ConnectionClosed) as refused,
-    ):
-        late.recv(timeout=5)
-    assert refused.value.rcvd.code == 4404
 
 
 @pytest.fixture
@@ -512,6 +272,38 @@ def test_a_successor_takes_over_the_marimo_socket(live_proxy, marimo_socket):
     assert marimo_socket == ["/ws?session_id=s_1"]
 
 
+def test_a_successor_waits_for_what_the_old_connection_sent(live_proxy, marimo_socket):
+    """A frame the page sent on the old connection reaches marimo before any sent on the successor."""
+    url = f"{live_proxy}/ws?session_id=s_2&__sg_rid=r5"
+    with connect(url) as old:
+        old.send("a")
+        assert old.recv(timeout=5) == "a"
+        with connect(f"{url}&__sg_resume=2") as new:
+            new.send("c")
+            old.send("b")
+            heard = []
+            with pytest.raises(ConnectionClosed):
+                while True:
+                    heard.append(old.recv(timeout=5))
+            while not heard or heard[-1] != "c":
+                heard.append(new.recv(timeout=5))
+    assert heard == ["b", "c"]
+
+
+def test_taking_over_a_channel_that_is_gone_is_refused(live_proxy, marimo_socket):
+    """A channel whose connection closed with no successor ends with it."""
+    url = f"{live_proxy}/ws?session_id=s_3&__sg_rid=r6"
+    with connect(url) as ws:
+        ws.send("a")
+        ws.recv(timeout=5)
+    with (
+        connect(f"{url}&__sg_resume=0") as late,
+        pytest.raises(ConnectionClosed) as refused,
+    ):
+        late.recv(timeout=5)
+    assert refused.value.rcvd.code == 4404
+
+
 # ---------------------------------------------------------------------------
 # Forwarding path — HTML injection, streaming, query passthrough
 # ---------------------------------------------------------------------------
@@ -528,14 +320,15 @@ def _serve_html(upstream):
     )
 
 
-def test_proxy_injects_the_agent_redirect_into_html(owner_client, upstream):
-    """HTML gets the agent redirect before </body>, and no banner."""
+def test_proxy_injects_the_socket_handover_into_html(owner_client, upstream):
+    """HTML gets the socket handover script before </body>, and no banner."""
     _serve_html(upstream)
 
     resp = owner_client.get("/")
 
     assert resp.status_code == 200
-    assert resp.content.index(b"/__sg__/agent/") < resp.content.index(b"</body>")
+    assert resp.content.index(b"__sg_resume") < resp.content.index(b"</body>")
+    assert b"/__sg__/agent/" not in resp.content
     assert b"/__sg__/term" not in resp.content
     assert b"no longer save" not in resp.content
 
