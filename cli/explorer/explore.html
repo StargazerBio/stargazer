@@ -24,6 +24,11 @@ p { margin: 8px 0; }
 #narration, #planet-doc { white-space: pre-wrap; overflow-wrap: anywhere; }
 #narration { color: #b9c5d9; font-size: 13px; }
 #mission { background: #18253d; border: 1px solid #6489c440; border-radius: 10px; padding: 12px 14px; margin-bottom: 22px; font-size: 13px; overflow-wrap: anywhere; }
+.story { border-left: 2px solid #c3a4e8; padding: 4px 12px; margin: 16px 0; color: #c9bedb; font-size: 13px; }
+.story h3 { color: #e3cef9; }
+.story blockquote { margin: 10px 0; }
+details { font-size: 13px; color: #b9c5d9; margin: 16px 0; }
+summary { cursor: pointer; }
 #mission.complete { border-color: #82dcb0; }
 button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #ffffff1c; background: #ffffff05; border-radius: 7px; padding: 9px 11px; text-align: left; width: 100%; margin: 3px 0; overflow-wrap: anywhere; }
 button:hover, button:focus-visible { background: #ffffff12; border-color: #9dbdff; outline: none; }
@@ -43,13 +48,16 @@ button small { display: block; color: #94a4be; font-size: 11px; }
 <section id="sky" aria-label="Star chart"><div id="map" aria-hidden="true"></div><div class="map-note">Drag to pan · scroll to zoom<br>Bright: nearby · dim: explored · faint: uncharted</div><div id="sectors"></div></section>
 <aside aria-label="Flight deck">
 <div id="mission" role="status"></div>
+<details><summary>The civilization · captain’s briefing</summary><p id="prologue"></p></details>
+<section class="story" aria-label="Local transmission"><div class="eyebrow">Local transmission</div><h3 id="district"></h3><p id="atmosphere"></p><p id="conflict"></p></section>
+<section id="decision" class="story" aria-label="The missing manifest" hidden><h3>The missing manifest</h3><p>The names are real. The seal is yours to break. Neither channel can promise to protect everyone.</p><div id="verdicts"></div></section>
 <div class="eyebrow" id="sector"></div>
 <h2 id="system"></h2>
 <h3 id="heading"></h3><div id="narration"></div>
 <h4>Outbound hyperlanes <span class="empty">· imports</span></h4><div id="outbound"></div>
 <h4>Inbound hyperlanes <span class="empty">· imported by</span></h4><div id="inbound"></div>
-<h4>Planets <span class="empty">· functions &amp; classes</span></h4><div id="planets"></div>
-<section id="scan" aria-label="Planet scan" hidden><code id="signature"></code><p id="planet-doc"></p></section>
+<h4>Inhabitants <span class="empty">· functions &amp; classes</span></h4><div id="planets"></div>
+<section id="scan" aria-label="Inhabitant scan" hidden><div class="story"><div id="identity" class="eyebrow"></div><blockquote id="voice"></blockquote></div><code id="signature"></code><p id="planet-doc"></p></section>
 <h4>Logbook</h4><ol id="log"></ol>
 </aside>
 </main>

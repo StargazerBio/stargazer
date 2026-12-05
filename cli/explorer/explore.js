@@ -23,6 +23,9 @@
     let jumps = 0;
     let complete = false;
     let missionJumps = 0;
+    let verdict = "";
+    const witnesses = new Set();
+    $("prologue").textContent = CIVILIZATION.prologue;
     let nearby = new Set(neighbors(current));
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const graph = ForceGraph()($("map"))
@@ -137,32 +140,68 @@
 
     function render() {
         const module = atlas[current];
-        $("stats").textContent = `${visited.size} systems · ${jumps} jumps`;
+        $("stats").textContent = `${visited.size} systems · ${jumps} jumps · ${witnesses.size} voices`;
+        const [district, atmosphere, conflict] = CIVILIZATION.district(current);
+        $("district").textContent = district;
+        $("atmosphere").textContent = atmosphere;
+        $("conflict").textContent = conflict;
         $("system").textContent = current;
         $("sector").textContent = `${module.sector} sector · docked`;
         $("sector").style.color = hue(module.sector);
         const [first, ...rest] = module.docstring.split("\n");
         $("heading").textContent = first.replace(/^###\s*/, "") || "An uncharted system";
         $("narration").textContent = rest.join("\n").trim();
-        $("mission").textContent = target
+        $("mission").textContent = verdict || (target
             ? complete
-                ? `Mission complete · reached ${target} in ${missionJumps} jumps. Shortest path: ${distances.get(target)} jumps. ${missionJumps === distances.get(target) ? "A perfect course, captain." : `${missionJumps - distances.get(target)} extra jumps of discovery.`}`
-                : `Mission · reach ${target}. Its signal is at least 3 jumps from your starting dock. Explore the lanes to find it.`
-            : "No distant mission signal in this atlas. Explore the nearby systems.";
-        $("mission").classList.toggle("complete", complete);
+                ? `Manifest recovered at ${target} in ${missionJumps} jumps. Shortest course: ${distances.get(target)}. Read the testimonies, then decide whose future your signal serves.`
+                : `The missing manifest · a squire hid its signal at ${target}, at least 3 jumps from your dock. The Synod wants it sealed. The holds want their missing remembered. Follow the lanes; scan inhabitants for testimony.`
+            : "No distant manifest signal in this atlas. Visit the districts and hear their inhabitants.");
+        $("mission").classList.toggle("complete", Boolean(verdict));
+        $("decision").hidden = !complete || Boolean(verdict);
+        $("verdicts").replaceChildren();
+        if (complete && !verdict) {
+            choice($("verdicts"), "Return it under the Synod’s seal", "Keep the habitat supplied; entrust the names to the rulers who spent them.", () => resolve("seal"));
+            choice($("verdicts"), "Broadcast it to every hold", "Give the typed and untyped the same public record; risk the Synod’s reprisals.", () => resolve("broadcast"));
+        }
         lanes($("outbound"), module.imports, "Outbound");
         lanes($("inbound"), module.imported_by, "Inbound");
         $("planets").replaceChildren();
         $("scan").hidden = true;
         for (const planet of module.planets) {
-            choice($("planets"), `◎ Scan ${planet.name}`, planet.summary || planet.kind, () => {
+            choice($("planets"), `◎ Hail ${planet.name}`, CIVILIZATION.voices[planet.role][0], () => {
                 $("scan").hidden = false;
+                const [identity, defaultVoice] = CIVILIZATION.voices[planet.role];
+                const witness = `${current}.${planet.name}`;
+                const voice = CIVILIZATION.testimonies[witness] || defaultVoice;
+                $("identity").textContent = `${planet.name} · ${identity}`;
+                $("voice").textContent = `“${voice}”`;
+                if (!witnesses.has(witness)) {
+                    const entry = document.createElement("li");
+                    entry.textContent = `${witness} · ${identity}: “${voice}”`;
+                    $("log").append(entry);
+                    witnesses.add(witness);
+                }
+                $("stats").textContent = `${visited.size} systems · ${jumps} jumps · ${witnesses.size} voices`;
                 $("signature").textContent = planet.signature;
                 $("planet-doc").textContent = planet.docstring || "No recorded description.";
                 $("scan").scrollIntoView({block: "nearest", behavior: "instant"});
             });
         }
-        if (!module.planets.length) $("planets").textContent = "No planets recorded here.";
+        if (!module.planets.length) $("planets").textContent = "No inhabitants on the register. The empty entry is no proof that nobody lives here.";
+    }
+
+    function resolve(channel) {
+        if (!complete || verdict) return;
+        verdict = channel === "seal"
+            ? "The sealed peace · The Synod thanks you. Supply ships depart on time. In the holds, families wait for a list that never appears. A squire’s promotion arrives with a vow of silence. The lights stay on; the debt stays hidden."
+            : "The open manifest · Typed and untyped names cross the same sky. The holds begin reading them aloud together. Task officers receive orders to cut the broadcast; one hesitates. In a notebook lab, a scientist starts designing a Workflow the Synod has not blessed. The reprisals have not yet come.";
+        verdict += witnesses.size >= 3
+            ? ` Your log preserves ${witnesses.size} witnesses alongside the names. Someone will know why you chose.`
+            : " Your log holds few witnesses. The people who inherit this decision will have to supply the missing voices.";
+        const entry = document.createElement("li");
+        entry.textContent = verdict;
+        $("log").append(entry);
+        render();
     }
 
     function jump(id) {
@@ -173,7 +212,7 @@
         jumps++;
         if (id === target && !complete) { complete = true; missionJumps = jumps; }
         const entry = document.createElement("li");
-        entry.textContent = `${from} → ${id}`;
+        entry.textContent = `${from} → ${id} · ${CIVILIZATION.district(id)[0]}`;
         $("log").append(entry);
         render();
         chart();
