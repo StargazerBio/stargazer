@@ -1,8 +1,9 @@
 ---
 title: notebook-env-on-path
-status: doing
+status: review
 priority: normal
 created: 2026-12-04
+pr: 210
 ---
 
 # The notebook terminal runs in the notebook's environment
@@ -14,6 +15,10 @@ Notebooks are one per pod, so the pod has one environment to activate. The launc
 - [x] Launch script installs the environment and exports `SG_NOTEBOOK_ENV`
 - [x] `~/.bashrc` activates it
 - [x] `notebook_agent.md` and `docs/architecture/runtime.md` say the shell is the notebook's environment
-- [ ] Verified in a locally built image, from marimo's terminal
+- [x] Verified in a locally built image, from marimo's terminal
+
+## Verification recipe
+
+Build `runtime/Dockerfile`, `docker run -p 8080:8080` it, open http://localhost:8080 and the terminal (ctrl+`). `echo $SG_NOTEBOOK_ENV; which python; python -c "import stargazer, sys; print(sys.prefix)"` should show the notebook's pixi prefix for both, and the kernel's `CONDA_PREFIX` in `/proc/<pid>/environ` should match. Evidence is in PR 210.
 
 Related: [[board]] [[marimo-sandbox]]
