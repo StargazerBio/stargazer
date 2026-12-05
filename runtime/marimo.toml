@@ -1,10 +1,6 @@
 # marimo's user config in the image, at ~/.config/marimo/marimo.toml. A change
 # made in the editor's settings lasts until the pod stops.
 
-# Hide the external-agent setup tab; agents run in the notebook terminal.
-[experimental]
-external_agents = false
-
 # The server's marimo is a uv layer over the runtime venv, linked from the
 # image's cache by symlink (UV_LINK_MODE in the Dockerfile). marimo refuses
 # to serve its own frontend from symlinked files unless told to, and the

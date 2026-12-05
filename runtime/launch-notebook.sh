@@ -27,7 +27,7 @@
 #      notebook's file in edit mode, in a volume notebook's folder (else in
 #      /workspace), so marimo's terminal and file explorer open there.
 #   2. In edit mode, start the `stargazer` MCP server on 127.0.0.1:8000, which
-#      the proxy hands to each agent session in marimo's agent panel.
+#      the agents in marimo's terminal connect to through their user configs.
 #   3. Start the reverse proxy on 0.0.0.0:8080 (the public port). Its startup
 #      mounts the notebook's volume, and in edit mode it commits changes to it
 #      on an interval.
@@ -143,9 +143,8 @@ start_marimo() {
 # A subshell, so its `cd` and `exec` leave this script's alone.
 ( start_marimo ) &
 
-# The agents' env has no project key (the proxy's `_agent_env`), so the server
-# runs here, with the pod's whole env, where it can start runs in the owner's
-# project. The panel is edit mode's only.
+# The server runs here, with the pod's whole env, so it can start runs in the
+# owner's project. It is edit mode's only.
 if [[ "${MODE}" == "edit" ]]; then
   /opt/mcp/bin/stargazer --http &
 fi

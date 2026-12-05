@@ -52,19 +52,18 @@ life, logs each version it commits after that by locator, and the page carries
 a banner saying its changes no longer reach the notebook. A commit or write
 that fails for any other reason is logged and tried again on the next pass.
 
-**Agents.** The terminal and the agents are marimo's own. marimo's agent panel
-dials each agent at a fixed port on the page's host, which a hosted pod
-doesn't serve, so every `text/html` response gets a script spliced in before
-`</body>` (`sockets.html`) that points Claude Code's and OpenCode's at
-`/__sg__/agent/<name>` below. The proxy changes into the notebook's folder
-once it's mounted, so the agents start there.
+**Agents.** The terminal is marimo's own, and the agents run in it. They
+reach the pod's `stargazer` MCP server through their user configs, not through
+the proxy. The proxy changes into the notebook's folder once it's mounted, so
+the terminal starts there.
 
 **Long-lived sockets.** The platform cuts every request to the pod at its
-request timeout, websockets included: the editor's session, the terminal and
-the agent panel's would close every few minutes. Only the browser's leg is
-cut, so the proxy keeps each socket's upstream (marimo's socket, an agent's
-stdio) in a `_Channel`, apart from the browser connection carrying it, and the
-same script hands each socket over to a successor connection before the cut.
+request timeout, websockets included: the editor's session and the terminal
+would close every few minutes. Only the browser's leg is cut, so the proxy
+keeps each socket's upstream (marimo's socket) in a `_Channel`, apart from the
+browser connection carrying it, and a script spliced into every `text/html`
+response before `</body>` (`sockets.html`) hands each socket over to a
+successor connection before the cut.
 A connection names its channel with `__sg_rid`; one that also passes
 `__sg_resume=<n>` takes the channel over once the proxy has received the `n`
 frames the page sent on the old connection, which is then closed with 4000.
@@ -79,12 +78,6 @@ Reserved paths the proxy handles itself instead of forwarding:
   path.
 - `GET /__sg__/ready` — 200 once local marimo answers, 503 while it's still
   cold-starting.
-- `WS  /__sg__/agent/<name>` — marimo's agent panel. Runs the agent's entry
-  in `AGENT_COMMANDS`, which speaks the Agent Client Protocol on stdio, per
-  connection and relays its stdio line by line, the framing marimo's `stdio-to-ws` uses. The
-  child's environment is scrubbed of secret-shaped vars; that's tidiness,
-  not a boundary. Each session the panel opens gets the pod's `stargazer`
-  MCP server (`STARGAZER_MCP_SERVER`) beside the panel's own servers.
 
 While marimo is still starting, a browser request gets a small self-refreshing
 "Starting your notebook…" page instead of an error.
@@ -130,38 +123,6 @@ MARIMO_HTTP_PORT = 8081
 # marimo's per-notebook session caches.
 _SKIPPED_DIRS = {"__pycache__", "__marimo__"}
 
-# Env keys never handed to the agent. The suffix list catches future
-# secret-shaped vars without an explicit entry per name. The org's Pinata key is
-# in the notebook's env on purpose, but kept from the agent, where its `env`
-# would put it in the agent's context. marimo's terminal inherits marimo's env
-# whole, so this is tidiness, not a boundary.
-_AGENT_SECRET_KEYS = {"PINATA_JWT"}
-_AGENT_SECRET_SUFFIXES = ("_SECRET", "_TOKEN", "_JWT", "_KEY", "_PASSWORD")
-# The agent's own sign-in, the one secret-shaped var it needs.
-_AGENT_ENV_ALLOWED = {"CLAUDE_CODE_OAUTH_TOKEN"}
-
-# The agents marimo's panel can start, each speaking the Agent Client Protocol
-# on stdio, one process per panel connection, installed on PATH by the image
-# (runtime/Dockerfile). The names are marimo's.
-AGENT_COMMANDS = {
-    "claude": ["claude-agent-acp"],
-    "opencode": ["opencode", "acp"],
-}
-# The pod's `stargazer` MCP server, at `stargazer --http`'s default address,
-# which the launch script starts in edit mode with the pod's whole env. marimo
-# opens every session with no MCP servers, so the bridge adds this one to each
-# request that lists them (`session/new`, `session/load`, ...), in the
-# protocol's own shape; both agents take HTTP servers.
-STARGAZER_MCP_SERVER = {
-    "type": "http",
-    "name": "stargazer",
-    "url": "http://127.0.0.1:8000/mcp",
-    "headers": [],
-}
-# A protocol message is one line, and a file the agent reads or writes rides
-# in one: well past asyncio's 64 KiB default line limit.
-_AGENT_LINE_LIMIT = 64 * 1024**2
-
 # The query parameters the page script adds to a socket: the channel it names,
 # and on a successor, how many frames the page sent on the connection it takes
 # over. They're the proxy's, never passed on to marimo.
@@ -176,8 +137,8 @@ _HANDOVER_SECONDS = 10
 _STRIPPED_PREFIXES = ("x-user-",)
 _STRIPPED_HEADERS = {"host", "cookie"}
 
-# The script that points marimo's agent panel at `/__sg__/agent/` and hands the
-# page's sockets over before the platform cuts them, spliced into every marimo
+# The script that hands the page's sockets over before the platform cuts them,
+# spliced into every marimo
 # HTML page before </body>. Kept as a static asset (sockets.html) so it gets
 # real HTML/JS tooling instead of living as a Python string. Read once at
 # import. In the image it's baked next to this module (runtime/Dockerfile), so
@@ -616,8 +577,8 @@ async def _open_notebook() -> _NotebookVolume | None:
     The launch script exports `SG_NOTEBOOK_MANIFEST`, `SG_NOTEBOOK_PATH` and
     `SG_NOTEBOOK_MODE`; without a manifest (a built-in notebook, a local run)
     nothing is mounted. A failure to mount stops the pod, since marimo would
-    have nothing to open. Changes into the folder afterwards: the agents start
-    in the proxy's working directory.
+    have nothing to open. Changes into the folder afterwards: the terminal and
+    its agents start in the proxy's working directory.
     """
     uri = os.environ.get("SG_NOTEBOOK_MANIFEST")
     if not uri:
@@ -808,74 +769,6 @@ async def ready() -> Response:
     return Response("not ready", status_code=503)
 
 
-def _agent_env() -> dict[str, str]:
-    """Pod env with auth-critical secrets stripped, for the agent.
-
-    Drops every key in `_AGENT_SECRET_KEYS` plus anything ending in a
-    secret-shaped suffix, so credentials stay out of casual `env` output. Not a
-    boundary (see the module docstring).
-    """
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if k in _AGENT_ENV_ALLOWED
-        or (k not in _AGENT_SECRET_KEYS and not k.endswith(_AGENT_SECRET_SUFFIXES))
-    }
-
-
-def _with_stargazer_mcp(message: bytes) -> bytes:
-    """Add `STARGAZER_MCP_SERVER` to a panel request that lists MCP servers.
-
-    Any other message, including one that only mentions `mcpServers` in its
-    text, passes through byte for byte. The substring check keeps the large
-    messages (file contents the agent asked the panel to read) from being
-    parsed.
-    """
-    if b'"mcpServers"' not in message:
-        return message
-    request = json.loads(message)
-    servers = (request.get("params") or {}).get("mcpServers")
-    if "method" not in request or not isinstance(servers, list):
-        return message
-    servers.append(STARGAZER_MCP_SERVER)
-    return json.dumps(request).encode()
-
-
-class _AgentUpstream:
-    """An agent process's stdio as a channel's upstream: one line per frame."""
-
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
-        """Wrap a started agent process."""
-        self.process = process
-
-    async def send(self, data: str | bytes) -> None:
-        """Write a frame from the panel to the agent's stdin as one line.
-
-        The pod's MCP server is added to the session requests
-        (`_with_stargazer_mcp`).
-        """
-        if isinstance(data, str):
-            data = data.encode()
-        self.process.stdin.write(_with_stargazer_mcp(data.rstrip(b"\r\n")) + b"\n")
-        await self.process.stdin.drain()
-
-    async def _lines(self):
-        """Each non-empty line the agent prints, until it exits."""
-        async for line in self.process.stdout:
-            if line := line.rstrip(b"\r\n"):
-                yield line.decode()
-
-    def __aiter__(self):
-        """Iterate the agent's output lines as text frames."""
-        return self._lines()
-
-    async def close(self) -> None:
-        """Kill the agent if it's still running, and reap it."""
-        if self.process.returncode is None:
-            self.process.kill()
-        await self.process.wait()
-
-
 # The channels open now, by the name the page gave them (`_CHANNEL_PARAM`).
 _channels: dict[str, _Channel] = {}
 
@@ -884,7 +777,7 @@ class _Channel:
     """One upstream, carried by a browser connection and then its successors.
 
     The upstream is anything with `send(frame)`, async iteration over its
-    frames and `close()`: marimo's socket or an `_AgentUpstream`. Frames from
+    frames and `close()`: marimo's socket. Frames from
     the upstream go to the connection carrying the channel, under `_lock`, so a
     handover never splits one. The channel ends, closing its upstream and its
     connection, when the upstream ends, or when its connection does with no
@@ -1027,39 +920,6 @@ async def _relay(websocket: WebSocket, open_upstream) -> None:
         await channel.take_over(websocket, int(resume))
         return
     await _Channel(name, await open_upstream()).serve(websocket)
-
-
-@asgi_app.websocket("/__sg__/agent/{name}")
-async def agent_bridge(websocket: WebSocket, name: str) -> None:
-    """Bridge marimo's agent panel to an agent process over its stdio.
-
-    Starts `name`'s entry in `AGENT_COMMANDS`, refusing any other name with
-    1008, with a secret-scrubbed environment (`_agent_env`) in the pod's
-    working directory, `/workspace`, as a channel's upstream (`_relay`), so a
-    successor connection keeps the same process. Each frame from the panel,
-    text or binary, is written to the agent's stdin as one line, with the pod's
-    MCP server added to the session requests, and each line the agent prints is
-    sent back as one text frame. Its stderr goes to the pod's log. The agent is
-    killed when the panel disconnects with no successor, and the panel is
-    disconnected when the agent exits.
-    """
-    if (command := AGENT_COMMANDS.get(name)) is None:
-        await websocket.close(code=1008)
-        return
-
-    async def start() -> _AgentUpstream:
-        """Start the agent process."""
-        return _AgentUpstream(
-            await asyncio.create_subprocess_exec(
-                *command,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                env=_agent_env(),
-                limit=_AGENT_LINE_LIMIT,
-            )
-        )
-
-    await _relay(websocket, start)
 
 
 # ---------------------------------------------------------------------------

@@ -93,7 +93,7 @@ Notebooks are code, so they're shared through git: the `StargazerBio/community-n
 
 ## In-Notebook AI
 
-Claude Code, OpenCode and Pi are available in marimo's terminal (Ctrl+`) in edit mode. Each works in the open notebook's folder, with a condensed context file (`runtime/notebook_agent.md`) as `AGENTS.md`, and the editor watches the notebook's file so agent edits show up in it. The external Agents tab is hidden by default: its stock setup commands expect extra ports that hosted notebooks do not expose. marimo's regular AI chat remains available. The Stargazer MCP server provides tools such as `list_tasks`, `run_task` and `query_files` for agents configured to use it.
+Claude Code, OpenCode and Pi are available in marimo's terminal (Ctrl+`) in edit mode. Each works in the open notebook's folder, with a condensed context file (`runtime/notebook_agent.md`) as `AGENTS.md`, and the editor watches the notebook's file so agent edits show up in it. marimo's regular AI chat remains available. The Stargazer MCP server provides tools such as `list_tasks`, `run_task` and `query_files` for agents configured to use it.
 
 Claude Code is the primary supported agent, with its dashboard-configured token shared across the user’s notebooks. Pi is available as `pi` in the notebook terminal; its sessions, configuration and logins belong to that notebook and are not shared across notebooks. Provider environment variables can be declared by the notebook. Pi reads the local Stargazer MCP connection from its user configuration.
 

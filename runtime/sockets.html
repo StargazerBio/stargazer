@@ -1,30 +1,20 @@
 <!--
   Spliced into every marimo HTML page before the closing body tag by
   runtime/proxy.py (read into `_SOCKETS_INJECTION` at import), beside the save
-  banner. It replaces `window.WebSocket` for the page's own sockets, for two
-  reasons:
+  banner. It replaces `window.WebSocket` for the page's own sockets, because
+  the platform cuts every request to the pod at its request timeout,
+  websockets included, which the pod contract has the pod manager set to at
+  least 20 minutes (docs/architecture/runtime.md). Each of the page's sockets
+  names a channel the proxy keeps its upstream in (`__sg_rid`), and every
+  ROTATE_MS hands it over to a successor connection: it stops sending, opens
+  the successor with the count of frames it sent on the old connection
+  (`__sg_resume`), delivers the old connection's frames until the proxy
+  closes it with 4000, then the successor's, held until then, and sends what
+  it queued. marimo sees one socket throughout. A successor that fails leaves
+  the old connection in place, and the handover is tried again after RETRY_MS.
 
-  1. marimo's agent panel dials each agent at a fixed port on the page's host,
-     ws(s)://<host>:<port>/message, which a hosted pod doesn't serve: the
-     platform routes only the pod's one port. The URLs of the agents the image
-     installs, at marimo's ports for them, go to the proxy's
-     /__sg__/agent/<name> on the page's own origin, behind the same sign-in as
-     the page.
-
-  2. The platform cuts every request to the pod at its request timeout,
-     websockets included, which the pod contract has the pod manager set to
-     at least 20 minutes (docs/architecture/runtime.md). Each of the page's sockets
-     names a channel the proxy keeps its upstream in (`__sg_rid`), and every
-     ROTATE_MS hands it over to a successor connection: it stops sending, opens
-     the successor with the count of frames it sent on the old connection
-     (`__sg_resume`), delivers the old connection's frames until the proxy
-     closes it with 4000, then the successor's, held until then, and sends what
-     it queued. marimo and the panel see one socket throughout. A successor
-     that fails leaves the old connection in place, and the handover is tried
-     again after RETRY_MS.
-
-  Sockets to anywhere else are the browser's own. The panel and marimo open
-  their sockets with `new WebSocket(url)` long after this runs.
+  Sockets to anywhere else are the browser's own. marimo opens its sockets
+  with `new WebSocket(url)` long after this runs.
 -->
 <script>
 (function () {
@@ -34,16 +24,10 @@
   // retry after a failed handover.
   var ROTATE_MS = 19 * 60 * 1000;
   var RETRY_MS = 30 * 1000;
-  var origin = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host;
-  var agents = {};
-  agents['//' + location.hostname + ':3017/message'] = 'claude';
-  agents['//' + location.hostname + ':3023/message'] = 'opencode';
 
-  // Where a socket for `url` goes through the proxy, or null if it doesn't.
+  // The socket's URL if it goes through the proxy, or null if it doesn't.
   function routed(url) {
     var u = String(url);
-    var name = agents[u.slice(u.indexOf('//'))];
-    if (name) return origin + '/__sg__/agent/' + name;
     var parsed;
     try { parsed = new URL(u, location.href); } catch (e) { return null; }
     return parsed.host === location.host ? u : null;
