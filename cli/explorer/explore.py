@@ -39,7 +39,7 @@ def describe(path: Path) -> dict:
             and decorator.func.attr == "task"
             for decorator in node.decorator_list
         )
-        role = "citizen" if isinstance(node, ast.ClassDef) else "intern"
+        role = "citizen" if isinstance(node, ast.ClassDef) else "squire"
         if "notebooks" in path.parts:
             role = "scientist"
         elif decorated_task:

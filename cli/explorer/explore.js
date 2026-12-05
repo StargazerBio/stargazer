@@ -154,7 +154,7 @@
         $("mission").textContent = verdict || (target
             ? complete
                 ? `Manifest recovered at ${target} in ${missionJumps} jumps. Shortest course: ${distances.get(target)}. Read the testimonies, then decide whose future your signal serves.`
-                : `The missing manifest · an intern hid its signal at ${target}, at least 3 jumps from your dock. The Synod wants it sealed. The holds want their missing remembered. Follow the lanes; scan inhabitants for testimony.`
+                : `The missing manifest · a squire hid its signal at ${target}, at least 3 jumps from your dock. The Synod wants it sealed. The holds want their missing remembered. Follow the lanes; scan inhabitants for testimony.`
             : "No distant manifest signal in this atlas. Visit the districts and hear their inhabitants.");
         $("mission").classList.toggle("complete", Boolean(verdict));
         $("decision").hidden = !complete || Boolean(verdict);
@@ -193,7 +193,7 @@
     function resolve(channel) {
         if (!complete || verdict) return;
         verdict = channel === "seal"
-            ? "The sealed peace · The Synod thanks you. Supply ships depart on time. In the holds, families wait for a list that never appears. An intern’s promotion arrives with a vow of silence. The lights stay on; the debt stays hidden."
+            ? "The sealed peace · The Synod thanks you. Supply ships depart on time. In the holds, families wait for a list that never appears. A squire’s promotion arrives with a vow of silence. The lights stay on; the debt stays hidden."
             : "The open manifest · Typed and untyped names cross the same sky. The holds begin reading them aloud together. Task officers receive orders to cut the broadcast; one hesitates. In a notebook lab, a scientist starts designing a Workflow the Synod has not blessed. The reprisals have not yet come.";
         verdict += witnesses.size >= 3
             ? ` Your log preserves ${witnesses.size} witnesses alongside the names. Someone will know why you chose.`
