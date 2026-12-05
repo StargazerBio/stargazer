@@ -12,3 +12,11 @@ external_agents = false
 # bites when uv builds the layer again at start.
 [server]
 follow_symlink = true
+
+# Marimo's dark theme, in the dashboard's palette. The stylesheet is a file in
+# the image because marimo reads a user config's `custom_css` as written, and
+# only resolves a relative path against a project's pyproject.toml. Edit and
+# run mode both inject it.
+[display]
+theme = "dark"
+custom_css = ["/home/flyte/.config/marimo/stargazer.css"]

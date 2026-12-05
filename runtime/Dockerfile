@@ -42,7 +42,7 @@ COPY pyproject.toml /tmp/runtime/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     python -m venv /opt/venv \
     && uv pip install --python /opt/venv/bin/python \
-        --group /tmp/runtime/pyproject.toml:runtime marimo==0.25.1 \
+        --group /tmp/runtime/pyproject.toml:runtime marimo==0.26.1 \
         "pydantic-ai-slim[openai,anthropic]>=1.107,<3"
 
 # Install locked third-party MCP dependencies before copying SDK source.
@@ -107,7 +107,7 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
     && echo "$UV_EXCLUDE_NEWER" > /opt/uv-exclude-newer \
     && UV="pixi exec --spec uv>=0.12 uv" \
     && VIRTUAL_ENV=/opt/venv $UV run -q --active --no-project \
-        --python /opt/venv/bin/python --with "marimo[lsp]==0.25.1" \
+        --python /opt/venv/bin/python --with "marimo[lsp]==0.26.1" \
         -- python -c 'import marimo' \
     && DOMAINS="$([ "$(uname -m)" != x86_64 ] \
         || echo /stargazer/src/stargazer/tasks/*/env.py)" \
@@ -165,6 +165,7 @@ COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/
 # ~/.stargazer exists so a volume mounted there takes its ownership.
 COPY --chown=flyte:flyte runtime/notebook_agent.md /workspace/AGENTS.md
 COPY --chown=flyte:flyte runtime/marimo.toml /home/flyte/.config/marimo/marimo.toml
+COPY --chown=flyte:flyte runtime/marimo.css /home/flyte/.config/marimo/stargazer.css
 COPY --chown=flyte:flyte runtime/opencode.jsonc /home/flyte/.config/opencode/opencode.jsonc
 # Claude Code signs in from CLAUDE_CODE_OAUTH_TOKEN. Its user config skips
 # first-time setup and connects terminal sessions to the local MCP server.

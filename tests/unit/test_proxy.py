@@ -556,7 +556,7 @@ def test_proxy_identifies_only_a_stale_page(
     """Only marimo's explicit skew rejection offers a reload; the error stays intact."""
     upstream(lambda req: httpx.Response(status, json=payload))
 
-    resp = owner_client.post("/api/kernel/instantiate", json={})
+    resp = owner_client.post("/api/kernel/set_ui_element_value", json={})
 
     assert resp.status_code == status
     assert resp.json() == payload
@@ -583,7 +583,7 @@ def test_proxy_preserves_other_json_unauthorized_responses(
         )
     )
 
-    resp = owner_client.post("/api/kernel/instantiate", json={})
+    resp = owner_client.post("/api/kernel/set_ui_element_value", json={})
 
     assert resp.status_code == 401
     assert resp.content == body
