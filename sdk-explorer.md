@@ -25,7 +25,7 @@ atlas embedded, and records a completed mission against its shortest route.
 
 ### How to get to it (user POV)
 
-Run `cli/explore.sh` from the checkout and open `diagrams/explore.html`.
+Run `cli/explorer/explore.sh` from the checkout and open `diagrams/explore.html`.
 
 ### Driving it
 
@@ -45,7 +45,7 @@ variable can supply its path when checkouts have another layout.
 
 ## Verification evidence
 
-`cli/explore.sh` exited 0 and generated an ignored, self-contained HTML file.
+`cli/explorer/explore.sh` exited 0 and generated an ignored, self-contained HTML file.
 The embedded atlas has 65 modules, 314 directed import edges, and 208 planets;
 source docstrings and every edge match AST/pydeps checks. The extraction fixture
 passed without executing its source, including decorated async functions and
