@@ -1,8 +1,9 @@
 ---
 title: dispatch-recovers-runs
-status: doing
+status: review
 priority: normal
 created: 2026-12-04
+pr: 212
 ---
 
 Re-running a notebook cell that sends work to the cluster should recover its run, not start the work over: a restarted kernel, a reopened notebook or a dropped connection should cost nothing. Today `dispatch(..., run_name=...)` attaches only to a run name pasted in by hand (#198).
