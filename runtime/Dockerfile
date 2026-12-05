@@ -83,10 +83,16 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 # The warm step below writes its date to /opt/uv-exclude-newer, and the launch
 # script resolves marimo's layers as of that date, so they match the warmed ones
 # when a package in them has had a release since. The terminal drops the
-# setting, so what a user installs with uv there isn't held back.
+# setting, so what a user installs with uv there isn't held back. It activates
+# the notebook's environment, which the launch script installs, as marimo does
+# for the kernel: the prefix's bin first on PATH, no activation scripts.
 RUN install -d -o flyte -g flyte /opt/pixi-cache /opt/uv-cache \
     && install -o flyte -g flyte -m 644 /dev/null /opt/uv-exclude-newer \
-    && echo 'unset UV_EXCLUDE_NEWER' >> /home/flyte/.bashrc
+    && printf '%s\n' 'unset UV_EXCLUDE_NEWER' \
+        'if [ -n "${SG_NOTEBOOK_ENV:-}" ]; then' \
+        '  export CONDA_PREFIX="$SG_NOTEBOOK_ENV" CONDA_DEFAULT_ENV="${SG_NOTEBOOK_ENV##*/}"' \
+        '  export PATH="$SG_NOTEBOOK_ENV/bin:$PATH"' \
+        'fi' >> /home/flyte/.bashrc
 USER flyte
 
 # A warm cache, so a notebook's environment starts from local disk and only
