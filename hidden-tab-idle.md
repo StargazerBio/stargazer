@@ -1,6 +1,7 @@
 ---
 title: hidden-tab-idle
-status: doing
+status: review
+pr: 217
 priority: normal
 created: 2026-12-04
 ---
@@ -18,13 +19,13 @@ What survives: in edit mode marimo keeps the session and kernel when its socket 
 - [x] `runtime/sockets.html`: the idle let-go and the deferred opens
 - [x] `runtime/sockets.html`: no new socket after 30 minutes hidden (the sleep case)
 - [x] `runtime/proxy.py` docstring and `docs/architecture/runtime.md` (long-lived connections) say a hidden, silent page lets go
-- [ ] Verified on the tenant (recipe below)
+- [x] Verified on the tenant and locally (recipe below; evidence in the PR)
 
 ## Verification recipe
 
 1. Build a debug image from the branch and launch the test account's notebook pod on it.
 2. Open the notebook in the browser, check the pod log shows `/ws` handovers every 19 minutes while the tab is shown.
-3. Hide the tab (another tab in front). After 30 minutes the log shows no further handovers and no reconnects; the app scales to zero a Keep running window later.
+3. Hide the tab (another tab in front; the built-in browser pane keeps background tabs visible, so there set `Object.defineProperty(document, 'visibilityState', {get: () => 'hidden'})` and dispatch `visibilitychange`). After 30 minutes the log shows no further handovers and no reconnects; the app scales to zero a Keep running window later. marimo's package panel sends one `POST /api/packages/sandbox` when the let-go changes its connection state, so the window counts from that request.
 4. Show the tab: the page reconnects, the pod wakes, and a cell runs.
 5. The sleep case, locally: run the debug image with `docker run -d --platform linux/amd64 -p 8091:8080`, open `localhost:8091`, and hide the tab. On the hidden tab, move its clock forward 31 minutes (`const real = Date.now.bind(Date); Date.now = () => real() + 31*60*1000`), then `docker restart` the container to drop the connection. The container log shows no `/ws` while the tab stays hidden, where a visible tab reconnects within seconds. Showing the tab reconnects it.
 
