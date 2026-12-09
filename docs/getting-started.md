@@ -11,7 +11,7 @@ The dashboard has two halves:
 - **Workspace**: your notebooks, all of them. The four tutorials are already there, yours to edit or delete like any other. Add one of the [community notebooks](https://github.com/StargazerBio/community-notebooks), start one from the blank or basic template, or open a `.py` notebook from a GitHub link. Each opens in **Edit**, the full editor with a terminal and the agents, or **Run**, the notebook as an app.
 - **Assets**: your asset graph of data, as a graph or a list: your own files beside public data. Upload files here to store them as assets.
 
-![The dashboard's Assets graph, showing public data and your own assets](assets/dashboard-assets.jpg)
+![The dashboard's Assets graph, showing your own data](assets/dashboard-assets.jpg)
 
 Your workspace is saved as you work, every 30 seconds and when a notebook stops, and comes back the next time you open it. **Each notebook has a folder of its own**: the files you keep beside it, of any size, are saved with it, and no other notebook can see them. To use a file in more than one notebook, store it as an asset and find it from each one with `assemble()`. **"On the cluster" runs go to your own project**, and your files are reachable only by your own notebooks and runs.
 
