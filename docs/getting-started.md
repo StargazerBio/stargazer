@@ -8,7 +8,7 @@ Sign in at [stargazer.bio/login](https://stargazer.bio/login) with GitHub, and y
 
 The dashboard has two halves:
 
-- **Workspace**: every notebook you have: the four tutorials, already there as notebooks of your own to edit or delete like any other, and the [community notebooks](https://github.com/StargazerBio/community-notebooks) to add. Start one from the blank or basic template, or open a `.py` notebook from a GitHub link. Each opens in **Edit**, the full editor with a terminal and the agents, or **Run**, the notebook as an app.
+- **Workspace**: your notebooks, all of them. The four tutorials are already there, yours to edit or delete like any other. Add one of the [community notebooks](https://github.com/StargazerBio/community-notebooks), start one from the blank or basic template, or open a `.py` notebook from a GitHub link. Each opens in **Edit**, the full editor with a terminal and the agents, or **Run**, the notebook as an app.
 - **Assets**: your asset graph of data, as a graph or a list: your own files beside public data. Upload files here to store them as assets.
 
 ![The dashboard's Assets graph, showing public data and your own assets](assets/dashboard-assets.jpg)
