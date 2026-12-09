@@ -1,6 +1,6 @@
 ---
 title: failed-run-stopiteration
-status: backlog
+status: doing
 priority: normal
 created: 2026-12-04
 ---
