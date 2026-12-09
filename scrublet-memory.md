@@ -3,6 +3,8 @@ title: scrublet-memory
 status: backlog
 priority: normal
 created: 2026-12-08
+blocked_by:
+  - scrna-numba-threads
 ---
 
 `qc_filter` runs `sc.pp.scrublet` with scanpy's defaults, and on one demo sample (s1d1, 8,713 cells × 21,675 genes after `filter_genes`) it peaks at about 5.4 GiB, against 0.73 GiB for the same sample loaded and filtered without it (measured 2026-12-08, scanpy 1.13.0, `ru_maxrss` on macOS). Almost all of it is `mean_center=True`, which densifies the matrix:
