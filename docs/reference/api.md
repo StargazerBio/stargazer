@@ -21,6 +21,10 @@
 
 ::: stargazer.images
 
+## Issue Reporting
+
+::: stargazer.issue_reporting
+
 ## Marshal
 
 ::: stargazer.marshal

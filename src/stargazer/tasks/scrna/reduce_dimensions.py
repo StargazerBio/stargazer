@@ -30,6 +30,10 @@ async def reduce_dimensions(
     """
     import scanpy as sc
 
+    # scanpy defaults to 4 threads, but numba's pool is the pod's CPU count
+    # and pynndescent raises when asked for more; -1 means all of them.
+    sc.settings.n_jobs = -1
+
     ad = sc.read_h5ad(await adata.fetch())
 
     sc.tl.pca(ad, n_comps=n_pcs)
