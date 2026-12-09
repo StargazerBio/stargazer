@@ -46,6 +46,10 @@ async def qc_filter(
     """
     import scanpy as sc
 
+    # scanpy defaults to 4 threads, but numba's pool is the pod's CPU count
+    # and pynndescent raises when asked for more; -1 means all of them.
+    sc.settings.n_jobs = -1
+
     patterns = GENE_PATTERNS.get(adata.organism.lower())
     if patterns is None:
         raise ValueError(
