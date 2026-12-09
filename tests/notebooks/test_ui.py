@@ -48,9 +48,13 @@ def _remote_run(stored, waited=None):
             raise RuntimeError("Action is not in a terminal state")
         return {name: kind(stored) for name, kind in types.items()}
 
+    async def raise_for_status():
+        """The run succeeded."""
+
     return SimpleNamespace(
         url="https://console/runs/existing",
         wait=SimpleNamespace(aio=wait),
+        raise_for_status=SimpleNamespace(aio=raise_for_status),
         typed_outputs=SimpleNamespace(aio=typed_outputs),
     )
 
