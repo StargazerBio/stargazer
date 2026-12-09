@@ -1,6 +1,6 @@
 ---
 title: Explorer civilization and the missing manifest
-status: review
+status: done
 priority: normal
 created: 2026-12-04
 pr: 213
@@ -43,3 +43,7 @@ Measured on the generated offline HTML in the in-app browser:
 Build: existing diagrams environment ran pydeps and `cli/explorer/explore.py` against the real source graph and force-graph bundle. Direct atlas checks confirmed seven roles and eight bespoke testimonies with real source matches. JavaScript syntax, Ruff and all pre-commit hooks passed; unit suite: 347 passed, 82 deselected. Local verification server stopped after the drive. No remote apps or runs started.
 
 PR: https://github.com/StargazerBio/stargazer/pull/213. Code review approved with no findings.
+
+## Outcome
+
+Shipped in PR 213 (merged 2026-12-05): the offline import-graph explorer carries the Continuance civilization, faction transmissions, testimony beside real source signatures, and the Missing Manifest mission with two endings. Verified by building the real atlas and driving both endings in the in-app browser (evidence above). No review comments, nothing left.

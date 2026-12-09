@@ -1,6 +1,6 @@
 ---
 title: dispatch-recovers-runs
-status: review
+status: done
 priority: normal
 created: 2026-12-04
 pr: 212
@@ -27,5 +27,9 @@ From a checkout, against a user project that has its `UNION_API_KEY` secret (`fl
 3. Expect: the first call fails and leaves one labeled run; the second creates a recovered run whose `step_one` action is `RECOVERED`, returns the output, and that run carries the label; the third returns the output and adds no run.
 
 Evidence (2026-12-04, `u-pryce`): key `1e31397737e284a0fb457d5714ceab19`. Call 1: run `uhzgzngp6xjxbd9rhrd8` FAILED ("before deadline"). Call 2: run `uj2skzrp6mbb554hmvst` SUCCEEDED, result 50, actions a0 SUCCEEDED, step_one RECOVERED, step_two SUCCEEDED. Call 3: result 50, runs under the key still those two. A marimo `@app.function`'s module is `__main__` with `__file__` the notebook path (`marimo export html` probe), so a notebook edit changes the key.
+
+## Outcome
+
+Shipped in PR 212 (merged 2026-12-05): `dispatch()` on the cluster keys each run by task, module bytes and inputs, labels it `stargazer-run: <key>`, and on a re-run attaches to a live or succeeded run or recovers a failed one with `recover=True`. Verified on the tenant in `u-pryce` (the recipe above): fail, recover with `step_one` RECOVERED, then attach with no new run. Unit suite 354 passed. Left: a failed run surfaces as `coroutine raised StopIteration`, ticket [[failed-run-stopiteration]]. No review comments.
 
 Related: [[board]]
