@@ -22,12 +22,12 @@ A cluster can only run tasks its pods can import: the SDK's, and those a noteboo
 
 | Type | Directory | Source of truth | Purpose |
 |------|-----------|-----------------|---------|
-| **Tutorials** | `tutorials/` | Image-baked | Learn the building blocks, in order: Assets → Tasks → Workflows → Execution |
+| **Tutorials** | `tutorials/` | Image-baked | Seeded into each new Workspace; learn the building blocks, in order: Assets → Tasks → Workflows → Execution |
 | **Templates** | `templates/` | Image-baked | Starting points for a new Workspace notebook (`blank`, `basic`) |
 | **Community** | `<domain>/<slug>.py` | The `StargazerBio/community-notebooks` repo | Production pipelines, parameterized — bring your own data (e.g. the scRNA-seq and germline pipelines) |
 | **Workspace** | — | The user's volumes | The user's own notebooks, persisted across sessions |
 
-Tutorials and templates are baked into the image and pinned by its release: they teach and scaffold the SDK of the same version. Community notebooks live in git, outside the image: a tutorial is read once, while a pipeline notebook is meant to be run repeatedly on new data, so it's opened into a Workspace and run from there. A Workspace notebook is a folder of its own, a [volume](runtime.md#the-pod-contract) holding the notebook and any data or helper files kept beside it, so it can import its own helpers but not another notebook's. **Notebooks share data through assets, not files**: a volume takes one writer at a time and each notebook runs in a pod of its own, so a folder two open notebooks shared would have two writers.
+Tutorials and templates are baked into the image and pinned by its release: they teach and scaffold the SDK of the same version. Hosted, each new Workspace is seeded once with the tutorials, which are ordinary notebooks from then on, and a template seeds each new notebook. Community notebooks live in git, outside the image: a pipeline notebook is meant to be run repeatedly on new data, so it's added to a Workspace and run from there. Every notebook is a Workspace notebook; the asset explorer holds data only. A Workspace notebook is a folder of its own, a [volume](runtime.md#the-pod-contract) holding the notebook and any data or helper files kept beside it, so it can import its own helpers but not another notebook's. **Notebooks share data through assets, not files**: a volume takes one writer at a time and each notebook runs in a pod of its own, so a folder two open notebooks shared would have two writers.
 
 A notebook is served in **Edit** (full marimo UI) or **Run** (a read-only app view), one at a time; either mode can dispatch locally or to a cluster.
 
@@ -75,7 +75,7 @@ The setup block also declares the dashboard tile's `main_name` and `main_descrip
 ## Adding Notebooks
 
 - **Workspace notebooks** are created from the dashboard (the blank or basic template in `notebooks/templates/`) and live in the user's own volumes, one per notebook, with no repo change.
-- **Built-in notebooks** are a `.py` file (standard marimo format, importing only public `stargazer` APIs) under `src/stargazer/notebooks/tutorials/` or `templates/`. It ships in the next release's image, and the dashboard lists it once its tile is registered there.
+- **Built-in notebooks** are a `.py` file (standard marimo format, importing only public `stargazer` APIs) under `src/stargazer/notebooks/tutorials/` or `templates/`. It ships in the next release's image. A tutorial declares its own tile like any notebook, and is seeded into each new Workspace; a template seeds new notebooks.
 - **Community notebooks** are published to the community repo (below), with no release of Stargazer needed.
 
 ## Sharing Notebooks

@@ -43,6 +43,9 @@ with app.setup:
         tutorial_env,
     )
 
+    main_name = "3. Workflows"
+    main_description = "Compose tasks into a workflow with asyncio.gather fan-out."
+
 
 @app.cell
 def _():
