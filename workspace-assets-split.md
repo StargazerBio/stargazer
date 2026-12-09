@@ -6,7 +6,6 @@ created: 2026-12-09
 pr: 89
 blocked_by:
   - dashboard-respects-holder
-  - tutorials-in-workspace
 ---
 
 The dashboard's two sections get one job each: **every notebook lives in the

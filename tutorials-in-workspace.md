@@ -1,6 +1,6 @@
 ---
 title: tutorials-in-workspace
-status: review
+status: done
 priority: high
 created: 2026-12-09
 pr: 220
@@ -24,5 +24,9 @@ Branch `feat/tutorials-in-workspace`.
   (`notebooks/tutorials/__init__.py`, the Assets tutorial).
 - [x] The Assets screenshot retaken from the test account once the infra
   branch is deployed.
+
+## Outcome
+
+Shipped in PR 220 (merge `8ba293e`): each tutorial declares `main_name` and `main_description` in its setup block, and the docs and the Getting Started screenshot put notebooks in the Workspace and data in Assets. Verified by the unit tier (354 passed), the notebook smoke tests (34 passed) and a clean docs build, and on the tenant as the test account, where the infra branch seeded the four tutorials under these names and descriptions. No review comments. Left: nothing on this side. The dashboard half is [[workspace-assets-split]].
 
 Related: [[board]], [[workspace-assets-split]].
