@@ -70,6 +70,9 @@ frames the page sent on the old connection, which is then closed with 4000.
 A channel ends when its connection does with no successor waiting, so a
 connection the network drops still closes as it did. A connection naming no
 channel is relayed on its own.
+A page hidden for 30 minutes opens no new socket until it is shown again, and
+closes its open ones once they have been silent as long, so the pod's idle
+timer can start.
 
 Reserved paths the proxy handles itself instead of forwarding:
 

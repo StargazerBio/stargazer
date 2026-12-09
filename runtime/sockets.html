@@ -1,17 +1,31 @@
 <!--
   Spliced into every marimo HTML page before the closing body tag by
   runtime/proxy.py (read into `_SOCKETS_INJECTION` at import), beside the save
-  banner. It replaces `window.WebSocket` for the page's own sockets, because
-  the platform cuts every request to the pod at its request timeout,
-  websockets included, which the pod contract has the pod manager set to at
-  least 20 minutes (docs/architecture/runtime.md). Each of the page's sockets
-  names a channel the proxy keeps its upstream in (`__sg_rid`), and every
-  ROTATE_MS hands it over to a successor connection: it stops sending, opens
-  the successor with the count of frames it sent on the old connection
-  (`__sg_resume`), delivers the old connection's frames until the proxy
-  closes it with 4000, then the successor's, held until then, and sends what
-  it queued. marimo sees one socket throughout. A successor that fails leaves
-  the old connection in place, and the handover is tried again after RETRY_MS.
+  banner. It replaces `window.WebSocket` for the page's own sockets, for two
+  reasons:
+
+  1. The platform cuts every request to the pod at its request timeout,
+     websockets included, which the pod contract has the pod manager set to
+     at least 20 minutes (docs/architecture/runtime.md). Each of the page's
+     sockets names a channel the proxy keeps its upstream in (`__sg_rid`), and
+     every ROTATE_MS hands it over to a successor connection: it stops
+     sending, opens the successor with the count of frames it sent on the old
+     connection (`__sg_resume`), delivers the old connection's frames until
+     the proxy closes it with 4000, then the successor's, held until then, and
+     sends what it queued. marimo sees one socket throughout. A successor that
+     fails leaves the old connection in place, and the handover is tried again
+     after RETRY_MS.
+
+  2. The platform counts an open websocket as a request in flight, so a page
+     left open would hold the pod up for good: its idle timer only starts once
+     nothing is connected. A page hidden for IDLE_MS with nothing sent or
+     received on its sockets closes them, with a close marimo reconnects from.
+     A page hidden for IDLE_MS opens no new socket either, whatever traffic
+     its old ones carried: a machine that sleeps drops the page's connections,
+     and every brief wake would otherwise reconnect and wake a stopped pod.
+     Once the page is shown it opens the one marimo is waiting on. A socket
+     marimo gives up on meanwhile reports its close only then, so marimo
+     neither gives up nor sends anything while the page is hidden.
 
   Sockets to anywhere else are the browser's own. marimo opens its sockets
   with `new WebSocket(url)` long after this runs.
@@ -24,6 +38,8 @@
   // retry after a failed handover.
   var ROTATE_MS = 19 * 60 * 1000;
   var RETRY_MS = 30 * 1000;
+  // Matches the pod's default Keep running window, which the page can't read.
+  var IDLE_MS = 30 * 60 * 1000;
 
   // The socket's URL if it goes through the proxy, or null if it doesn't.
   function routed(url) {
@@ -32,6 +48,62 @@
     try { parsed = new URL(u, location.href); } catch (e) { return null; }
     return parsed.host === location.host ? u : null;
   }
+
+  var lastActivity = Date.now();
+  var hiddenSince = Date.now();
+  var dormant = false;
+  var live = new Set();
+  var idleTimer = null;
+
+  // Idle needs both: hidden for IDLE_MS, and silent for IDLE_MS. Silence alone
+  // would let go the moment someone who had been reading quietly switched tabs.
+  function idleSince() { return Math.max(lastActivity, hiddenSince); }
+
+  // A new socket counts only how long the page has been hidden. A machine that
+  // sleeps drops the page's connections, and marimo's reconnect on each brief
+  // wake would carry traffic that keeps the silence from ever reaching IDLE_MS.
+  function hiddenTooLong() {
+    return document.visibilityState === 'hidden' && Date.now() - hiddenSince >= IDLE_MS;
+  }
+
+  // While hidden, a single timer waits for the idle deadline.
+  function armIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (dormant || document.visibilityState !== 'hidden') return;
+    idleTimer = setTimeout(function () {
+      idleTimer = null;
+      if (document.visibilityState === 'hidden' && Date.now() - idleSince() >= IDLE_MS) letGo();
+      else armIdle();
+    }, Math.max(0, idleSince() + IDLE_MS - Date.now()));
+  }
+
+  function letGo() {
+    dormant = true;
+    Array.from(live).forEach(function (sock) { sock._letGo(); });
+  }
+
+  function wake() {
+    dormant = false;
+    lastActivity = Date.now();
+    Array.from(live).forEach(function (sock) {
+      if (sock._closePending) {
+        live.delete(sock);
+        setTimeout(function () {
+          sock._emit(new CloseEvent('close', { code: 1006, reason: '', wasClean: false }));
+        }, 0);
+      } else if (sock.readyState === SgSocket.CONNECTING && !sock._cur) {
+        sock._cur = sock._open(false);
+      }
+    });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { hiddenSince = Date.now(); armIdle(); return; }
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (dormant) wake();
+  });
 
   function channelName() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -65,16 +137,19 @@
       this._held = null;
       this._closeArgs = null;
       this._timer = null;
-      this._cur = this._open(false);
+      this._cur = null;
+      live.add(this);
+      if (!dormant && hiddenTooLong()) letGo();
+      if (!dormant) this._cur = this._open(false);
     }
 
     get binaryType() { return this._binaryType; }
     set binaryType(value) {
       this._binaryType = value;
-      this._cur.binaryType = value;
+      if (this._cur) this._cur.binaryType = value;
       if (this._next) this._next.binaryType = value;
     }
-    get bufferedAmount() { return this._cur.bufferedAmount; }
+    get bufferedAmount() { return this._cur ? this._cur.bufferedAmount : 0; }
 
     send(data) {
       if (this.readyState === SgSocket.CONNECTING) {
@@ -83,12 +158,22 @@
           'InvalidStateError');
       }
       if (this.readyState !== SgSocket.OPEN) return;
+      lastActivity = Date.now();
       this._queue.push(data);
       this._flush();
     }
 
     close(code, reason) {
       if (this.readyState === SgSocket.CLOSING || this.readyState === SgSocket.CLOSED) return;
+      if (!this._cur) {
+        // Deferred while dormant. marimo closes a socket that hasn't opened in
+        // 10 s and retries, and after enough retries gives up, with a request
+        // that can wake a stopped pod. Its close is reported once the page is
+        // shown, so marimo waits quietly until then and reconnects at once.
+        this.readyState = SgSocket.CLOSED;
+        this._closePending = true;
+        return;
+      }
       this.readyState = SgSocket.CLOSING;
       clearTimeout(this._timer);
       this._closeArgs = [code, reason];
@@ -169,7 +254,27 @@
         next.close();
       }
       this.readyState = SgSocket.CLOSED;
+      live.delete(this);
       this._emit(new CloseEvent('close', { code: e.code, reason: e.reason, wasClean: e.wasClean }));
+    }
+
+    // The close carries no reason: marimo reconnects after one it doesn't
+    // recognise, and gives up after a specific one such as MARIMO_SHUTDOWN.
+    _letGo() {
+      var connecting = this.readyState === SgSocket.CONNECTING && this._cur;
+      if (this.readyState !== SgSocket.OPEN && !connecting) return;
+      clearTimeout(this._timer);
+      [this._cur, this._next].forEach(function (ws) {
+        if (!ws) return;
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        ws.close();
+      });
+      this._cur = this._next = this._held = null;
+      this._handing = false;
+      this._queue = [];
+      this.readyState = SgSocket.CLOSED;
+      live.delete(this);
+      this._emit(new CloseEvent('close', { code: 1001, reason: '', wasClean: true }));
     }
 
     // After a handover ends either way: send what queued, then close if the
@@ -195,6 +300,7 @@
     }
 
     _emit(event) {
+      if (event.type === 'message') lastActivity = Date.now();
       this.dispatchEvent(event);
       var handler = this._handlers[event.type];
       if (handler) handler.call(this, event);
@@ -217,5 +323,6 @@
     value: function (obj) { return obj instanceof Native || SgSocket.prototype.isPrototypeOf(obj); },
   });
   window.WebSocket = SgSocket;
+  armIdle();
 })();
 </script>
