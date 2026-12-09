@@ -1,6 +1,7 @@
 ---
 title: scrna-numba-threads
-status: doing
+status: review
+pr: 218
 priority: high
 created: 2026-12-08
 ---
