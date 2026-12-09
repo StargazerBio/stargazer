@@ -1,6 +1,6 @@
 ---
 title: hidden-tab-idle
-status: review
+status: done
 pr: 217
 priority: normal
 created: 2026-12-04
@@ -28,5 +28,9 @@ What survives: in edit mode marimo keeps the session and kernel when its socket 
 3. Hide the tab (another tab in front; the built-in browser pane keeps background tabs visible, so there set `Object.defineProperty(document, 'visibilityState', {get: () => 'hidden'})` and dispatch `visibilitychange`). After 30 minutes the log shows no further handovers and no reconnects; the app scales to zero a Keep running window later. marimo's package panel sends one `POST /api/packages/sandbox` when the let-go changes its connection state, so the window counts from that request.
 4. Show the tab: the page reconnects, the pod wakes, and a cell runs.
 5. The sleep case, locally: run the debug image with `docker run -d --platform linux/amd64 -p 8091:8080`, open `localhost:8091`, and hide the tab. On the hidden tab, move its clock forward 31 minutes (`const real = Date.now.bind(Date); Date.now = () => real() + 31*60*1000`), then `docker restart` the container to drop the connection. The container log shows no `/ws` while the tab stays hidden, where a visible tab reconnects within seconds. Showing the tab reconnects it.
+
+## Outcome
+
+Shipped in PR #217: the socket shim lets go of a page hidden and silent for 30 minutes, and a page hidden for 30 minutes opens no new socket, which covers a sleeping machine's dark wakes. Verified on the tenant (test account, `nb-diabetes-tb-lung-edit` on the debug image): after the let-go the pod reached `SCALED_TO_ZERO` about 30 minutes later, and showing the tab reconnected it and a cell ran. Locally, in that image, a hidden tab sent no `/ws` to a restarted container until it was shown. The shim logic was also checked in a Node harness with a fake clock. Nothing is left open.
 
 Related: [[board]], [[notebook-scaledown-setting]], [[notebook-ws-timeout]].
