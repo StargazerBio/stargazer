@@ -57,6 +57,9 @@ with app.setup:
         secrets=STARGAZER_SECRETS,
     )
 
+    main_name = "2. Tasks"
+    main_description = "Define a single task with typed asset I/O."
+
 
 @app.cell
 def _():

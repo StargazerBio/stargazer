@@ -30,6 +30,10 @@ import marimo
 __generated_with = "0.23.6"
 app = marimo.App(width="medium")
 
+with app.setup:
+    main_name = "4. Execution"
+    main_description = "Run a real workflow locally, then remote — no code changes."
+
 
 @app.cell
 def _():

@@ -36,6 +36,9 @@ with app.setup:
 
     from stargazer import Asset
 
+    main_name = "1. Assets"
+    main_description = "Content-addressed I/O primitives."
+
 
 @app.cell
 def _():

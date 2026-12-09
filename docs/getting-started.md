@@ -8,10 +8,10 @@ Sign in at [stargazer.bio/login](https://stargazer.bio/login) with GitHub, and y
 
 The dashboard has two halves:
 
-- **Workspace**: your own notebooks. Start one from the blank or basic template, or open a `.py` notebook from a GitHub link. Each opens in **Edit**, the full editor with a terminal and the agents, or **Run**, the notebook as an app.
-- **Assets**: your asset graph, as a graph or a list, with the Tutorials and Workflows notebooks and public data beside your own files. Upload files here to store them as assets.
+- **Workspace**: every notebook you have: the four tutorials, already there as notebooks of your own to edit or delete like any other, and the [community notebooks](https://github.com/StargazerBio/community-notebooks) to add. Start one from the blank or basic template, or open a `.py` notebook from a GitHub link. Each opens in **Edit**, the full editor with a terminal and the agents, or **Run**, the notebook as an app.
+- **Assets**: your asset graph of data, as a graph or a list: your own files beside public data. Upload files here to store them as assets.
 
-![The dashboard's Assets graph, showing public data and Stargazer's notebooks](assets/dashboard-assets.jpg)
+![The dashboard's Assets graph, showing public data and your own assets](assets/dashboard-assets.jpg)
 
 Your workspace is saved as you work, every 30 seconds and when a notebook stops, and comes back the next time you open it. **Each notebook has a folder of its own**: the files you keep beside it, of any size, are saved with it, and no other notebook can see them. To use a file in more than one notebook, store it as an asset and find it from each one with `assemble()`. **"On the cluster" runs go to your own project**, and your files are reachable only by your own notebooks and runs.
 
@@ -43,7 +43,7 @@ A file in `/workspace` isn't in the [asset graph](index.md#the-asset-graph) unti
 
 ## Where to Go Next
 
-The tutorials build on each other, so read them in order. Hosted, they're in the Assets view; locally, in `notebooks/tutorials/`.
+The tutorials build on each other, so read them in order. Hosted, they're in your Workspace; locally, in `notebooks/tutorials/`.
 
 1. **Assets**: why assets are typed, what each one holds, and defining your own.
 2. **Tasks**: a task that takes that asset, and where its environment lives.
