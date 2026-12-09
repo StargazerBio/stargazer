@@ -1,8 +1,9 @@
 ---
 title: workspace-assets-split
-status: doing
+status: review
 priority: high
 created: 2026-12-09
+pr: 89
 blocked_by:
   - dashboard-respects-holder
   - tutorials-in-workspace
@@ -51,12 +52,12 @@ their own tiles.
 
 Pieces:
 
-- [ ] Seeding on first load, with tests
-- [ ] Remove the tutorials section and registry
-- [ ] Community browser in the Workspace
-- [ ] Explorer data only
-- [ ] Docs
-- [ ] Verified on the tenant as the test account
+- [x] Seeding on first load, with tests
+- [x] Remove the tutorials section and registry
+- [x] Community browser in the Workspace
+- [x] Explorer data only
+- [x] Docs
+- [x] Verified on the tenant as the test account (all but Add to workspace making a tile: the test account already held every community notebook; evidence in infra PR 89)
 
 ## Verification recipe
 
