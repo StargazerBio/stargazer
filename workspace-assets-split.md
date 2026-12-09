@@ -4,8 +4,6 @@ status: review
 priority: high
 created: 2026-12-09
 pr: 89
-blocked_by:
-  - dashboard-respects-holder
 ---
 
 The dashboard's two sections get one job each: **every notebook lives in the
