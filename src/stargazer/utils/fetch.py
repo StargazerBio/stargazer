@@ -13,6 +13,7 @@ series' supplementary file.
 spec: [docs/architecture/types.md](../architecture/types.md)
 """
 
+import asyncio
 import hashlib
 import os
 import re
@@ -101,7 +102,7 @@ async def fetch_remote(
     want_md5 = file.md5 is not None
 
     if dest.is_file():
-        size, sha256, md5 = _digest(dest, want_md5)
+        size, sha256, md5 = await asyncio.to_thread(_digest, dest, want_md5)
         if _problem(file, size, sha256, md5) is None:
             return FetchedFile(dest, file.url, size, sha256)
 
