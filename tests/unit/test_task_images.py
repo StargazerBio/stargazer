@@ -60,7 +60,9 @@ def test_an_installed_package_builds_its_task_image_from_the_header(installed):
         p for layer in _above_header(image) for p in getattr(layer, "packages", ())
     ]
     manifest = _pixi_manifest(image)
-    assert all(pin in manifest for pin in _header_pins(GATK_ENV))
+    pins = _header_pins(GATK_ENV)
+    assert pins
+    assert all(pin in manifest for pin in pins)
     assert packages == [f"stargazer-bio=={VERSION}"]
 
 
@@ -78,7 +80,9 @@ def test_a_notebook_image_builds_from_its_header_without_the_pods_sdk_path():
     """The header's packages install, its SDK from PyPI; the pod-only path is gone."""
     manifest = _pixi_manifest(images.notebook_image(TEMPLATE, "stargazer-template"))
 
-    assert all(pin in manifest for pin in _header_pins(TEMPLATE))
+    pins = _header_pins(TEMPLATE)
+    assert pins
+    assert all(pin in manifest for pin in pins)
     assert "/stargazer" not in manifest
 
 
