@@ -1,6 +1,6 @@
 ---
 title: dashboard-respects-holder
-status: review
+status: done
 priority: normal
 created: 2026-12-03
 pr: 88
@@ -30,5 +30,9 @@ Infra pins `stargazer-bio==2026.12.4`, which writes the holder.
 Deploy the test dashboard from the branch (infra `verify-dashboard`, `union_dashboard.py deploy`). Create a notebook for the check and launch it in edit mode; read its manifest (`holder` is the pod). Leave it untouched until the manifest is over 6.5 minutes old, then Stop it from the dashboard and at once `POST /workspace/setup` with a changed setup: expect 409 "Stop the notebook before changing its settings here." and the manifest's ETag unchanged, holder still there. Fetch the edit app: its last condition's `last_transition_time` is the stop. Poll the manifest until the holder is gone, save again: 200 and the manifest moves to a new locator. Delete the notebook.
 
 Evidence (2026-12-09 UTC, `u-pryce`, infra `21934a4`, Stargazer `a14f5fc7`), notebook `holder-check-4bf8`: manifest last written 03:23:33 with the holder; stopped 03:30:11; save at 03:30:14 answered 409, ETag `8de0e1c5…` unchanged (manifest 6m41s old, app already stopped and inactive, so the holder timed from the stop answered); condition `last_transition_time` 03:30:11; the pod let go at 03:30:42 (31 s after the stop); save at 03:30:46 answered 200, locator moved, `cpu=3` in the source. The old pod's log wasn't read (no cluster access from the `claude` profile); the manifest sequence shows its release write went through.
+
+## Outcome
+
+Shipped in infra PR #88: the dashboard treats a notebook as running while its manifest names a holder written or stopped less than 360 s ago, so a settings save, copy-over or Sync pull right after Stop gets the 409 instead of moving the manifest under the pod's last save. Verified on the tenant as the test account: a settings save 3 s after Stop answered 409 with the manifest untouched, and 4 s after the pod let go it answered 200. Unit tests cover a fresh, a stop-timed and a stale holder. Nothing left.
 
 Related: [[board]], [[relaunch-save-race]], [[notebook-sync]]
