@@ -92,7 +92,7 @@ from stargazer.assets import <AssetTypes>
 @<env>.task
 async def task_name(...) -> ...:
     await input.fetch()           # Fetch before accessing paths
-    await run(cmd, cwd=...)      # Async subprocess
+    await run(cmd, cwd=...)       # Async subprocess
     return output
 ```
 

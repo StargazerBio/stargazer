@@ -152,7 +152,7 @@ The project follows this structure:
   - `postgres/` - The postgres tier: the index tests against a throwaway Postgres container
   - `dsql/` - The dsql tier: the index tests against the real Aurora DSQL cluster, as its admin
   - Each top-level directory here belongs to exactly one tier (`TIERS` in `conftest.py`); the `write-tests` skill's Test Tiers says how each runs. A bare `pixi run pytest` is the `unit` tier and runs in pre-commit
-- `cli/` - Developer scripts: `docker_task_tests.py` (the tasks tier), `lock_envs.py` (the locks images install, with Flyte's pixi), `upload_to_pinata.py`, `diagrams.sh`, `wiki_lint.py`, `explorer/` (an offline expedition through the SDK's import graph) (see `cli/README.md`)
+- `cli/` - Developer scripts: `docker_task_tests.py` (the tasks tier), `lock_envs.py` (the locks images install, with Flyte's pixi), `upload_to_pinata.py`, `diagrams.sh`, `wiki_lint.py` and `explorer/` (an offline expedition through the SDK's import graph); see `cli/README.md`
 - `devbox/` - The local Flyte devbox's own setup: `setup.sh` and the manifests it applies (see `devbox/README.md`)
 - `.github/workflows/` - CI: `release.yml` (every image-changing merge publishes the image to GHCR under its SHA and pins it on infra's `main`; a calendar version also publishes the package to PyPI), `package.yml` (checks the built package's integrity on every PR and push to `main`) and `docs.yml` (the docs site)
 - `docs/` - Project documentation
