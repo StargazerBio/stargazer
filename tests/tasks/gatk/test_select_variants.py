@@ -1,4 +1,4 @@
-"""Tests for the subset_variants task."""
+"""Tests for the subset_variants and subset_known_sites tasks."""
 
 import shutil
 from pathlib import Path
@@ -13,7 +13,7 @@ from stargazer.assets import (
     VariantsIndex,
     assemble,
 )
-from stargazer.tasks.gatk.select_variants import subset_variants
+from stargazer.tasks.gatk.select_variants import subset_known_sites, subset_variants
 
 REGION_VCF = GENERAL_FIXTURES_DIR / "region_known.vcf"
 
@@ -42,9 +42,9 @@ def known_sites() -> KnownSites:
 
 
 @pytest.mark.asyncio
-async def test_subset_variants_keeps_known_sites_in_the_contig():
+async def test_subset_known_sites_keeps_records_in_the_contig():
     """A contig as region keeps its records, the asset's type and identifying fields."""
-    result = await subset_variants(known_sites(), ["ctgB"])
+    result = await subset_known_sites(known_sites(), ["ctgB"])
 
     assert isinstance(result, KnownSites)
     assert (result.build, result.resource_name, result.known, result.prior) == (
@@ -61,9 +61,9 @@ async def test_subset_variants_keeps_known_sites_in_the_contig():
 
 
 @pytest.mark.asyncio
-async def test_subset_variants_stores_the_index_as_a_companion():
+async def test_subset_known_sites_stores_the_index_as_a_companion():
     """The output's index is stored as a KnownSitesIndex, so fetch brings it along."""
-    result = await subset_variants(known_sites(), ["ctgB"])
+    result = await subset_known_sites(known_sites(), ["ctgB"])
 
     indexes = await assemble(asset="known_sites_index", companion_of=result.cid)
     assert len(indexes) == 1 and isinstance(indexes[0], KnownSitesIndex)
@@ -98,10 +98,10 @@ async def test_subset_variants_takes_intervals_across_contigs():
 
 
 @pytest.mark.asyncio
-async def test_subset_variants_without_an_index_names_index_feature_file(tmp_path):
+async def test_subset_known_sites_without_an_index_names_index_feature_file(tmp_path):
     """A VCF with no index fails, naming the task that makes one."""
     vcf = tmp_path / "region_known.vcf"
     shutil.copy(REGION_VCF, vcf)
 
     with pytest.raises(FileNotFoundError, match="index_feature_file"):
-        await subset_variants(KnownSites(path=vcf, build="toy"), ["ctgA"])
+        await subset_known_sites(KnownSites(path=vcf, build="toy"), ["ctgA"])

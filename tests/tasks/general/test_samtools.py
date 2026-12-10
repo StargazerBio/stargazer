@@ -15,7 +15,6 @@ from stargazer.assets import (
     Alignment,
     Reference,
     ReferenceIndex,
-    assemble,
 )
 from stargazer.tasks.general.samtools import (
     extract_contigs,
@@ -144,10 +143,10 @@ async def test_subset_reads_wires_mates_and_sample():
 
     assert (r1.sample_id, r2.sample_id) == ("S1", "S1")
     assert (r1.mate_cid, r2.mate_cid) == (r2.cid, r1.cid)
-    stored_r1 = await assemble(asset="r1", sample_id="S1")
-    stored_r2 = await assemble(asset="r2", sample_id="S1")
-    assert [(a.cid, a.mate_cid) for a in stored_r1] == [(r1.cid, r2.cid)]
-    assert [(a.cid, a.mate_cid) for a in stored_r2] == [(r2.cid, r1.cid)]
+    stored_r1 = await R1.find(sample_id="S1")
+    stored_r2 = await R2.find(sample_id="S1")
+    assert (stored_r1.cid, stored_r1.mate_cid) == (r1.cid, r2.cid)
+    assert (stored_r2.cid, stored_r2.mate_cid) == (r2.cid, r1.cid)
     assert list(read_fastq(await r1.fetch())) == ["B1", "B2", "B3"]
 
 

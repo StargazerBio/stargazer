@@ -27,8 +27,9 @@
 | `samtools_faidx` | Create a FASTA index (.fai file) using samtools faidx. | `ref` (`Reference`) |
 | `select_features` | Select highly variable genes for dimensionality reduction. | `adata` (`AnnData`), `n_top_genes` (`int`), `batch_key` (`str`) |
 | `sort_sam` | Sort a SAM/BAM file. | `alignment` (`Alignment`), `sort_order` (`str`) |
+| `subset_known_sites` | Keep the records of a known-sites VCF that fall in regions. | `known_sites` (`KnownSites`), `regions` (`list[str]`) |
 | `subset_reads` | Extract the read pairs that map to regions as paired FASTQs. | `alignment` (`Alignment`), `regions` (`list[str]`), `min_mapq` (`int`) |
-| `subset_variants` | Keep the records of a VCF that fall in regions using GATK SelectVariants. | `vcf` (`KnownSites | Variants`), `regions` (`list[str]`) |
+| `subset_variants` | Keep the records of a VCF that fall in regions using GATK SelectVariants. | `vcf` (`Variants`), `regions` (`list[str]`) |
 | `variant_recalibrator` | Build a VQSR recalibration model using GATK VariantRecalibrator. | `vcf` (`Variants`), `ref` (`Reference`), `resources` (`list[KnownSites]`), `mode` (`str`) |
 
 ## Workflows

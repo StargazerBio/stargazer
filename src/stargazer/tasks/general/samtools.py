@@ -8,7 +8,8 @@ import gzip
 
 from stargazer.assets import R1, R2, Alignment, Reference, ReferenceIndex
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.utils import run, storage, temp_dir
+from stargazer.utils import run, temp_dir
+from stargazer.utils.cid import compute_cid
 
 
 @gatk_env.task
@@ -154,10 +155,12 @@ async def subset_reads(
             )
 
     extras = {"regions": " ".join(regions)}
-    r1 = await R1.store(r1_path, sample_id=sample_id, keyvalues=extras)
+    # R1 names R2 and R2 names R1, and a CID is a function of the bytes alone,
+    # so R2's is worked out before either is stored.
+    r2_cid = compute_cid(r2_path)
+    r1 = await R1.store(r1_path, sample_id=sample_id, mate_cid=r2_cid, keyvalues=extras)
     r2 = await R2.store(r2_path, sample_id=sample_id, mate_cid=r1.cid, keyvalues=extras)
-    # R1 is stored before R2 exists, so its link to R2 is added afterwards.
-    await storage.get_client().update_metadata(r1.cid, {"mate_cid": r2.cid})
-    r1.mate_cid = r2.cid
+    if r2.cid != r2_cid:
+        raise RuntimeError(f"R2 stored as {r2.cid}, not the {r2_cid} R1 points at")
 
     return r1, r2

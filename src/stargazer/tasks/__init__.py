@@ -14,7 +14,7 @@ from stargazer.tasks.gatk.index_feature_file import index_feature_file
 from stargazer.tasks.gatk.joint_call_gvcfs import joint_call_gvcfs
 from stargazer.tasks.gatk.mark_duplicates import mark_duplicates
 from stargazer.tasks.gatk.merge_bam_alignment import merge_bam_alignment
-from stargazer.tasks.gatk.select_variants import subset_variants
+from stargazer.tasks.gatk.select_variants import subset_known_sites, subset_variants
 from stargazer.tasks.gatk.sort_sam import sort_sam
 from stargazer.tasks.gatk.variant_recalibrator import variant_recalibrator
 from stargazer.tasks.general.bwa import bwa_index, bwa_mem
@@ -55,6 +55,7 @@ __all__ = [
     "samtools_faidx",
     "select_features",
     "sort_sam",
+    "subset_known_sites",
     "subset_reads",
     "subset_variants",
     "variant_recalibrator",

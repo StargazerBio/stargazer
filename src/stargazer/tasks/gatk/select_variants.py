@@ -1,7 +1,8 @@
 """
-### subset_variants task for Stargazer.
+### subset_variants and subset_known_sites tasks for Stargazer.
 
-Cuts a VCF down to regions using GATK SelectVariants.
+Cut a VCF, or a known-sites resource, down to regions using GATK
+SelectVariants.
 
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
@@ -11,38 +12,16 @@ from stargazer.tasks.gatk.env import gatk_env
 from stargazer.utils import run, temp_dir
 
 
-@gatk_env.task
-async def subset_variants(
+async def _select_variants(
     vcf: KnownSites | Variants, regions: list[str]
 ) -> KnownSites | Variants:
-    """
-    Keep the records of a VCF that fall in regions using GATK SelectVariants.
+    """Run SelectVariants over `regions` and store the result as `vcf`'s own type.
 
-    For a known-sites resource or any VCF, so a run cut to a contig can use
-    the resources cut to it. The output is the same asset type with the same
-    fields, and its index is stored as the companion the type's other tasks
-    use. SelectVariants takes its contig lengths from the VCF's header, so
-    the header needs `##contig` lines.
-
-    Args:
-        vcf: KnownSites or Variants asset, indexed (index_feature_file for
-            known sites)
-        regions: Regions to keep, as GATK writes intervals (`chr20`,
-            `chr20:1000-2000`)
-
-    Returns:
-        The VCF cut to the regions, as the type it came in. A Variants
-        output names the input in source_cids and `select_variants` as its
-        caller.
-
-    Raises:
-        FileNotFoundError: when the VCF has no index
-
-    Reference:
-        https://gatk.broadinstitute.org/hc/en-us/articles/360037055952-SelectVariants
+    A Flyte task input can't be a union of two asset types, so each type has
+    its own task over this.
     """
     if not regions:
-        raise ValueError("subset_variants needs at least one region")
+        raise ValueError("A region subset needs at least one region")
     vcf_path = await vcf.fetch()
     index_suffix = ".tbi" if vcf_path.suffix == ".gz" else ".idx"
     if not vcf_path.with_name(vcf_path.name + index_suffix).exists():
@@ -74,3 +53,58 @@ async def subset_variants(
     )
 
     return subset
+
+
+@gatk_env.task
+async def subset_variants(vcf: Variants, regions: list[str]) -> Variants:
+    """
+    Keep the records of a VCF that fall in regions using GATK SelectVariants.
+
+    So a run cut to a contig can call against, or filter with, a VCF cut to
+    it. The output keeps the input's fields, names the input in source_cids
+    and `select_variants` as its caller, and its index is stored as a
+    VariantsIndex. SelectVariants takes its contig lengths from the VCF's
+    header, so the header needs `##contig` lines.
+
+    Args:
+        vcf: Variants asset, indexed
+        regions: Regions to keep, as GATK writes intervals (`chr20`,
+            `chr20:1000-2000`)
+
+    Returns:
+        Variants asset cut to the regions
+
+    Raises:
+        FileNotFoundError: when the VCF has no index
+
+    Reference:
+        https://gatk.broadinstitute.org/hc/en-us/articles/360037055952-SelectVariants
+    """
+    return await _select_variants(vcf, regions)
+
+
+@gatk_env.task
+async def subset_known_sites(known_sites: KnownSites, regions: list[str]) -> KnownSites:
+    """
+    Keep the records of a known-sites VCF that fall in regions.
+
+    The known-sites counterpart of subset_variants: the output keeps the
+    resource's build and VQSR fields, and its index is stored as a
+    KnownSitesIndex, so BaseRecalibrator and VariantRecalibrator use it as
+    they do the original.
+
+    Args:
+        known_sites: KnownSites asset, indexed (index_feature_file)
+        regions: Regions to keep, as GATK writes intervals (`chr20`,
+            `chr20:1000-2000`)
+
+    Returns:
+        KnownSites asset cut to the regions
+
+    Raises:
+        FileNotFoundError: when the VCF has no index
+
+    Reference:
+        https://gatk.broadinstitute.org/hc/en-us/articles/360037055952-SelectVariants
+    """
+    return await _select_variants(known_sites, regions)
