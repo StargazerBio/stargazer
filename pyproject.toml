@@ -151,18 +151,10 @@ cache-dir = ".ruff_cache"
 # the rule does nothing.
 extend-select = ["TID251"]
 ignore = [
-    # Graceful degradation is the app tier's design: a failed GitHub call, pod
-    # probe, or teardown must never take a request down, so handlers catch
-    # broadly and log. Narrowing these is actively harmful — a too-narrow
-    # `except` in the proxy's cookie gate turned a clean 401 into a 500.
+    # The proxy's relay and readiness code, the issue reporter and the pinata
+    # CLI catch broadly: a failure there must not take a request down.
     "BLE001",
-    # Implicit concatenation inside a collection is how multi-line shell
-    # commands are written in `flyte.Image(...).with_commands([...])`.
-    # Parenthesizing each would add noise to every image recipe.
-    "ISC004",
-    # try-except-pass. All sites reviewed and deliberate: best-effort pod
-    # probes that fall back to GitHub, idempotent teardown of possibly-absent
-    # apps, get-or-create existence probes and a readiness check.
+    # try-except-pass in the proxy's relay and readiness code, best-effort.
     "S110",
 ]
 

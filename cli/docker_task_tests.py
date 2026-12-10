@@ -138,8 +138,10 @@ def run_in(image: flyte.Image, tests: list[str]) -> int:
             "-c",
             # The environment belongs to root and the pod's user is `flyte`,
             # so the test packages go into a directory of their own.
-            f"uv pip install --quiet --target /tmp/test-packages {shlex.join(test_requirements())}"
-            f" && PYTHONPATH=/tmp/test-packages exec {pytest}",
+            (
+                f"uv pip install --quiet --target /tmp/test-packages {shlex.join(test_requirements())}"
+                f" && PYTHONPATH=/tmp/test-packages exec {pytest}"
+            ),
         ],
         check=False,  # pytest's exit code is the result
     ).returncode
