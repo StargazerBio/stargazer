@@ -1,6 +1,6 @@
 ---
 title: scrublet-memory
-status: backlog
+status: doing
 priority: normal
 created: 2026-12-08
 ---
