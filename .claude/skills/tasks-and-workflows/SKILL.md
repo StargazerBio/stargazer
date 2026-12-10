@@ -61,7 +61,7 @@ async def {action}_{tool}(input_data: {InputType}) -> {OutputType}:
 
     output_dir = temp_dir()
     output_path = output_dir / f"{input_data.sample_id}_{tool}.{ext}"
-    await run(["{tool}", "-I", input_path, "-O", output_path], cwd=str(output_dir))
+    await run(["{tool}", "-I", input_path, "-O", output_path], cwd=output_dir)
 
     return await {OutputType}.store(
         output_path,

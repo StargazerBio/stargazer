@@ -29,17 +29,15 @@ async def create_sequence_dictionary(ref: Reference) -> SequenceDict:
         "gatk",
         "CreateSequenceDictionary",
         "-R",
-        str(ref_path),
+        ref_path,
         "-O",
-        str(dict_path),
+        dict_path,
     ]
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    seq_dict = await SequenceDict.store(
+    return await SequenceDict.store(
         dict_path,
         build=ref.build,
         tool="gatk_CreateSequenceDictionary",
         companion_of=ref.cid,
     )
-
-    return seq_dict

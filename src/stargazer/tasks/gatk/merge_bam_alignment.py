@@ -6,8 +6,9 @@ Merges aligned BAM with unmapped BAM using GATK MergeBamAlignment.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, AlignmentIndex, Reference
+from stargazer.assets import Alignment, Reference
 from stargazer.tasks.gatk.env import gatk_env
+from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -32,7 +33,6 @@ async def merge_bam_alignment(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360037226472-MergeBamAlignment-Picard
     """
-    # fetch() auto-downloads companions (.fai, .dict for ref)
     aligned_path = await aligned_bam.fetch()
     unmapped_path = await unmapped_bam.fetch()
     ref_path = await ref.fetch()
@@ -44,13 +44,13 @@ async def merge_bam_alignment(
         "gatk",
         "MergeBamAlignment",
         "-R",
-        str(ref_path),
+        ref_path,
         "-ALIGNED",
-        str(aligned_path),
+        aligned_path,
         "-UNMAPPED",
-        str(unmapped_path),
+        unmapped_path,
         "-O",
-        str(output_bam),
+        output_bam,
         "--SORT_ORDER",
         "coordinate",
         "--CREATE_INDEX",
@@ -67,7 +67,7 @@ async def merge_bam_alignment(
         "-1",
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     merged_bam = await Alignment.store(
         output_bam,
@@ -80,12 +80,6 @@ async def merge_bam_alignment(
         source_cid=aligned_bam.cid,
     )
 
-    # Picard names the index <name>.bai, not <name>.bam.bai.
-    bam_index = output_bam.with_suffix(".bai")
-    await AlignmentIndex.store(
-        bam_index,
-        sample_id=aligned_bam.sample_id,
-        companion_of=merged_bam.cid,
-    )
+    await store_bam_index(output_bam, aligned_bam.sample_id, merged_bam.cid)
 
     return merged_bam

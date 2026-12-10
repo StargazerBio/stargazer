@@ -11,8 +11,9 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 import tempfile
 from pathlib import Path
 
-from stargazer.assets import Reference, Variants, VariantsIndex
+from stargazer.assets import Reference, Variants
 from stargazer.tasks.gatk.env import gatk_env
+from stargazer.tasks.gatk.helpers import require_gvcfs, store_vcf_index
 from stargazer.utils import run, temp_dir
 
 
@@ -42,14 +43,7 @@ async def joint_call_gvcfs(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360035535932
     """
-    if not gvcfs:
-        raise ValueError("At least one GVCF must be provided")
-    for gvcf in gvcfs:
-        if gvcf.variant_type != "gvcf":
-            raise ValueError(
-                f"All inputs must be GVCFs, got variant_type={gvcf.variant_type!r}: "
-                f"sample_id={gvcf.sample_id}"
-            )
+    require_gvcfs(gvcfs)
 
     ref_path = await ref.fetch()
     if intervals is None:
@@ -63,16 +57,18 @@ async def joint_call_gvcfs(
 
         sample_map = Path(tmpdir) / "sample_map.txt"
         with open(sample_map, "w") as f:
-            for gvcf, gvcf_path in zip(gvcfs, gvcf_paths, strict=True):
-                f.write(f"{gvcf.sample_id}\t{gvcf_path}\n")
+            f.writelines(
+                f"{gvcf.sample_id}\t{gvcf_path}\n"
+                for gvcf, gvcf_path in zip(gvcfs, gvcf_paths, strict=True)
+            )
 
         import_cmd = [
             "gatk",
             "GenomicsDBImport",
             "--genomicsdb-workspace-path",
-            str(workspace),
+            workspace,
             "--sample-name-map",
-            str(sample_map),
+            sample_map,
         ]
         for interval in intervals:
             import_cmd.extend(["-L", interval])
@@ -84,11 +80,11 @@ async def joint_call_gvcfs(
             "gatk",
             "GenotypeGVCFs",
             "-R",
-            str(ref_path),
+            ref_path,
             "-V",
             f"gendb://{workspace}",
             "-O",
-            str(output_vcf),
+            output_vcf,
         ]
 
         await run(genotype_cmd, cwd=tmpdir)
@@ -104,8 +100,6 @@ async def joint_call_gvcfs(
         source_cids=[g.cid for g in gvcfs],
     )
 
-    idx_path = output_dir / f"{output_vcf.name}.idx"
-    if idx_path.exists():
-        await VariantsIndex.store(idx_path, sample_id=cohort_id, companion_of=vcf.cid)
+    await store_vcf_index(output_vcf, cohort_id, vcf.cid)
 
     return vcf

@@ -6,8 +6,9 @@ Sorts BAM files using GATK SortSam.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, AlignmentIndex
+from stargazer.assets import Alignment
 from stargazer.tasks.gatk.env import gatk_env
+from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -44,9 +45,9 @@ async def sort_sam(
         "gatk",
         "SortSam",
         "-I",
-        str(bam_path),
+        bam_path,
         "-O",
-        str(output_bam),
+        output_bam,
         "--SORT_ORDER",
         sort_order,
     ]
@@ -54,7 +55,7 @@ async def sort_sam(
     if sort_order == "coordinate":
         cmd.extend(["--CREATE_INDEX", "true"])
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     sorted_bam = await Alignment.store(
         output_bam,
@@ -68,12 +69,6 @@ async def sort_sam(
     )
 
     if sort_order == "coordinate":
-        # Picard names the index <name>.bai, not <name>.bam.bai.
-        bam_index = output_bam.with_suffix(".bai")
-        await AlignmentIndex.store(
-            bam_index,
-            sample_id=alignment.sample_id,
-            companion_of=sorted_bam.cid,
-        )
+        await store_bam_index(output_bam, alignment.sample_id, sorted_bam.cid)
 
     return sorted_bam

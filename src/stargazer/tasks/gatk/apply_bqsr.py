@@ -6,8 +6,9 @@ Applies BQSR recalibration to BAM files using GATK ApplyBQSR.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, AlignmentIndex, BQSRReport, Reference
+from stargazer.assets import Alignment, BQSRReport, Reference
 from stargazer.tasks.gatk.env import gatk_env
+from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -32,7 +33,6 @@ async def apply_bqsr(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360037055712-ApplyBQSR
     """
-    # fetch() auto-downloads companions (.fai, .dict, .bai, etc.)
     bam_path = await alignment.fetch()
     ref_path = await ref.fetch()
     recal_path = await bqsr_report.fetch()
@@ -44,16 +44,16 @@ async def apply_bqsr(
         "gatk",
         "ApplyBQSR",
         "-R",
-        str(ref_path),
+        ref_path,
         "-I",
-        str(bam_path),
+        bam_path,
         "--bqsr-recal-file",
-        str(recal_path),
+        recal_path,
         "-O",
-        str(output_bam),
+        output_bam,
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     recal_bam = await Alignment.store(
         output_bam,
@@ -66,12 +66,6 @@ async def apply_bqsr(
         source_cid=alignment.cid,
     )
 
-    # GATK indexes its BAM output by default, naming it <name>.bai.
-    bam_index = output_bam.with_suffix(".bai")
-    await AlignmentIndex.store(
-        bam_index,
-        sample_id=alignment.sample_id,
-        companion_of=recal_bam.cid,
-    )
+    await store_bam_index(output_bam, alignment.sample_id, recal_bam.cid)
 
     return recal_bam

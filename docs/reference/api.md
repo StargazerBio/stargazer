@@ -56,6 +56,7 @@
 ::: stargazer.tasks.gatk.create_sequence_dictionary
 ::: stargazer.tasks.gatk.env
 ::: stargazer.tasks.gatk.haplotype_caller
+::: stargazer.tasks.gatk.helpers
 ::: stargazer.tasks.gatk.index_feature_file
 ::: stargazer.tasks.gatk.joint_call_gvcfs
 ::: stargazer.tasks.gatk.mark_duplicates

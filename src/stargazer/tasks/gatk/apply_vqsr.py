@@ -10,12 +10,12 @@ import stargazer.utils.storage as _storage
 from stargazer.assets import (
     Reference,
     Variants,
-    VariantsIndex,
     VQSRModel,
     VQSRTranches,
 )
 from stargazer.assets.asset import specialize
 from stargazer.tasks.gatk.env import gatk_env
+from stargazer.tasks.gatk.helpers import store_vcf_index
 from stargazer.utils import run, temp_dir
 
 _DEFAULT_FILTER_LEVEL = {"SNP": 99.5, "INDEL": 99.0}
@@ -67,7 +67,10 @@ async def apply_vqsr(
         if row["keyvalues"].get("asset") == VQSRTranches._asset_key
     ]
     if not tranches:
-        raise ValueError(f"VQSRModel {vqsr_model.cid} has no stored tranches file")
+        raise ValueError(
+            f"VQSRModel {vqsr_model.cid} has no stored tranches file: "
+            "use a model produced by variant_recalibrator"
+        )
     tranches_path = await tranches[0].fetch()
 
     output_dir = temp_dir()
@@ -78,24 +81,24 @@ async def apply_vqsr(
         "gatk",
         "ApplyVQSR",
         "-R",
-        str(ref_path),
+        ref_path,
         "-V",
-        str(vcf_path),
+        vcf_path,
         "--recal-file",
-        str(model_path),
+        model_path,
         "--tranches-file",
-        str(tranches_path),
+        tranches_path,
         "--truth-sensitivity-filter-level",
-        str(filter_level),
+        filter_level,
         "--create-output-variant-index",
         "true",
         "-mode",
         mode,
         "-O",
-        str(output_vcf),
+        output_vcf,
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     source_samples = vcf.source_samples or [sample_id]
     filtered_vcf = await Variants.store(
@@ -109,10 +112,6 @@ async def apply_vqsr(
         source_cids=[vcf.cid],
     )
 
-    idx_path = output_dir / f"{output_vcf.name}.idx"
-    if idx_path.exists():
-        await VariantsIndex.store(
-            idx_path, sample_id=sample_id, companion_of=filtered_vcf.cid
-        )
+    await store_vcf_index(output_vcf, sample_id, filtered_vcf.cid)
 
     return filtered_vcf

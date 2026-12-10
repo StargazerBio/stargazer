@@ -35,9 +35,11 @@ async def base_recalibrator(
         https://gatk.broadinstitute.org/hc/en-us/articles/360036898312-BaseRecalibrator
     """
     if not known_sites:
-        raise ValueError("known_sites list cannot be empty for BQSR")
+        raise ValueError(
+            "known_sites cannot be empty for BQSR: fetch them with the resource bundle "
+            "(fetch_resource_bundle)"
+        )
 
-    # fetch() auto-downloads companions (.fai, .dict, .bai, etc.)
     bam_path = await alignment.fetch()
     ref_path = await ref.fetch()
     site_paths = [await site.fetch() for site in known_sites]
@@ -49,22 +51,20 @@ async def base_recalibrator(
         "gatk",
         "BaseRecalibrator",
         "-R",
-        str(ref_path),
+        ref_path,
         "-I",
-        str(bam_path),
+        bam_path,
         "-O",
-        str(output_recal),
+        output_recal,
     ]
     for site_path in site_paths:
-        cmd.extend(["--known-sites", str(site_path)])
+        cmd.extend(["--known-sites", site_path])
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    report = await BQSRReport.store(
+    return await BQSRReport.store(
         output_recal,
         sample_id=alignment.sample_id,
         tool="gatk_base_recalibrator",
         alignment_cid=alignment.cid,
     )
-
-    return report
