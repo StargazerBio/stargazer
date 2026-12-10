@@ -6,7 +6,7 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 
 from stargazer.assets.scrna import AnnData
 from stargazer.tasks.scrna.env import scrna_env
-from stargazer.utils import temp_dir
+from stargazer.tasks.scrna.steps import store_step, use_all_cores
 
 # Mitochondrial prefix, ribosomal prefixes and hemoglobin pattern per organism.
 # Mouse gene symbols are title case, human ones upper case.
@@ -24,7 +24,8 @@ async def qc_filter(
     max_pct_mt: float = 20.0,
     batch_key: str = "",
 ) -> AnnData:
-    """Filter low-quality cells and genes from raw scRNA-seq data.
+    """
+    Filter low-quality cells and genes from raw scRNA-seq data.
 
     Applies standard QC filters: minimum gene/cell thresholds, mitochondrial
     gene percentage, and scrublet doublet detection. The mitochondrial,
@@ -43,12 +44,13 @@ async def qc_filter(
 
     Raises:
         ValueError: If the asset's `organism` is empty or not a supported one.
+
+    Reference:
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.pp.scrublet.html
     """
     import scanpy as sc
 
-    # scanpy defaults to 4 threads, but numba's pool is the pod's CPU count
-    # and pynndescent raises when asked for more; -1 means all of them.
-    sc.settings.n_jobs = -1
+    use_all_cores()
 
     patterns = GENE_PATTERNS.get(adata.organism.lower())
     if patterns is None:
@@ -75,16 +77,4 @@ async def qc_filter(
     ad = ad[ad.obs["pct_counts_mt"] < max_pct_mt]
     ad = ad[~ad.obs["predicted_doublet"]]
 
-    out_path = temp_dir() / f"{adata.sample_id}_qc_filtered.h5ad"
-    ad.write_h5ad(out_path)
-
-    result = await AnnData.store(
-        out_path,
-        sample_id=adata.sample_id,
-        organism=adata.organism,
-        source_cid=adata.cid,
-        n_obs=ad.n_obs,
-        n_vars=ad.n_vars,
-        stage="qc_filtered",
-    )
-    return result
+    return await store_step(ad, adata, suffix="qc_filtered", stage="qc_filtered")

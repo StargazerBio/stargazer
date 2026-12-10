@@ -72,6 +72,7 @@
 ::: stargazer.tasks.scrna.qc_filter
 ::: stargazer.tasks.scrna.reduce_dimensions
 ::: stargazer.tasks.scrna.select_features
+::: stargazer.tasks.scrna.steps
 
 ## Utils
 

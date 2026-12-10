@@ -6,12 +6,13 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 
 from stargazer.assets.scrna import AnnData
 from stargazer.tasks.scrna.env import scrna_env
-from stargazer.utils import temp_dir
+from stargazer.tasks.scrna.steps import store_step
 
 
 @scrna_env.task
 async def normalize(adata: AnnData) -> AnnData:
-    """Normalize counts and apply log1p transformation.
+    """
+    Normalize counts and apply log1p transformation.
 
     Stores raw counts in .layers["counts"] before normalization so they
     are available for downstream differential expression analysis.
@@ -21,6 +22,9 @@ async def normalize(adata: AnnData) -> AnnData:
 
     Returns:
         Normalized and log-transformed AnnData asset
+
+    Reference:
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.pp.normalize_total.html
     """
     import scanpy as sc
 
@@ -30,16 +34,4 @@ async def normalize(adata: AnnData) -> AnnData:
     sc.pp.normalize_total(ad)
     sc.pp.log1p(ad)
 
-    out_path = temp_dir() / f"{adata.sample_id}_normalized.h5ad"
-    ad.write_h5ad(out_path)
-
-    result = await AnnData.store(
-        out_path,
-        sample_id=adata.sample_id,
-        organism=adata.organism,
-        source_cid=adata.cid,
-        n_obs=ad.n_obs,
-        n_vars=ad.n_vars,
-        stage="normalized",
-    )
-    return result
+    return await store_step(ad, adata, suffix="normalized", stage="normalized")

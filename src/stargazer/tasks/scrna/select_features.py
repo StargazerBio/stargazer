@@ -6,7 +6,7 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 
 from stargazer.assets.scrna import AnnData
 from stargazer.tasks.scrna.env import scrna_env
-from stargazer.utils import temp_dir
+from stargazer.tasks.scrna.steps import store_step
 
 
 @scrna_env.task
@@ -15,7 +15,8 @@ async def select_features(
     n_top_genes: int = 2000,
     batch_key: str = "",
 ) -> AnnData:
-    """Select highly variable genes for dimensionality reduction.
+    """
+    Select highly variable genes for dimensionality reduction.
 
     Annotates .var with highly_variable flags. Downstream tasks use only
     the highly variable subset.
@@ -27,6 +28,9 @@ async def select_features(
 
     Returns:
         AnnData asset with HVG annotations in .var
+
+    Reference:
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.pp.highly_variable_genes.html
     """
     import scanpy as sc
 
@@ -37,16 +41,4 @@ async def select_features(
         hvg_kwargs["batch_key"] = batch_key
     sc.pp.highly_variable_genes(ad, **hvg_kwargs)
 
-    out_path = temp_dir() / f"{adata.sample_id}_features_selected.h5ad"
-    ad.write_h5ad(out_path)
-
-    result = await AnnData.store(
-        out_path,
-        sample_id=adata.sample_id,
-        organism=adata.organism,
-        source_cid=adata.cid,
-        n_obs=ad.n_obs,
-        n_vars=ad.n_vars,
-        stage="featured",
-    )
-    return result
+    return await store_step(ad, adata, suffix="features_selected", stage="featured")

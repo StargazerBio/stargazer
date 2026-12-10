@@ -6,7 +6,7 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 
 from stargazer.assets.scrna import AnnData
 from stargazer.tasks.scrna.env import scrna_env
-from stargazer.utils import temp_dir
+from stargazer.tasks.scrna.steps import store_step
 
 
 @scrna_env.task
@@ -15,7 +15,8 @@ async def cluster(
     resolution: float = 0.5,
     key_added: str = "leiden",
 ) -> AnnData:
-    """Assign cells to clusters using the Leiden algorithm.
+    """
+    Assign cells to clusters using the Leiden algorithm.
 
     Requires a precomputed neighbor graph (.uns["neighbors"]).
     Cluster labels are stored in .obs[key_added].
@@ -27,6 +28,9 @@ async def cluster(
 
     Returns:
         AnnData asset with cluster labels in .obs
+
+    Reference:
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.tl.leiden.html
     """
     import scanpy as sc
 
@@ -36,16 +40,4 @@ async def cluster(
         ad, flavor="igraph", n_iterations=2, resolution=resolution, key_added=key_added
     )
 
-    out_path = temp_dir() / f"{adata.sample_id}_clustered.h5ad"
-    ad.write_h5ad(out_path)
-
-    result = await AnnData.store(
-        out_path,
-        sample_id=adata.sample_id,
-        organism=adata.organism,
-        source_cid=adata.cid,
-        n_obs=ad.n_obs,
-        n_vars=ad.n_vars,
-        stage="clustered",
-    )
-    return result
+    return await store_step(ad, adata, suffix="clustered", stage="clustered")

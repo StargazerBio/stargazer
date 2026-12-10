@@ -6,7 +6,7 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 
 from stargazer.assets.scrna import AnnData
 from stargazer.tasks.scrna.env import scrna_env
-from stargazer.utils import temp_dir
+from stargazer.tasks.scrna.steps import store_step
 
 
 @scrna_env.task
@@ -15,7 +15,8 @@ async def find_markers(
     groupby: str = "leiden",
     method: str = "wilcoxon",
 ) -> AnnData:
-    """Identify marker genes for each cluster using differential expression.
+    """
+    Identify marker genes for each cluster using differential expression.
 
     Tests the log-normalized expression in .X, which scanpy's fold changes
     assume; the raw counts in .layers["counts"] would skew them.
@@ -28,6 +29,9 @@ async def find_markers(
 
     Returns:
         AnnData asset with ranked marker genes in .uns["rank_genes_groups"]
+
+    Reference:
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.tl.rank_genes_groups.html
     """
     import scanpy as sc
 
@@ -35,16 +39,4 @@ async def find_markers(
 
     sc.tl.rank_genes_groups(ad, groupby=groupby, method=method)
 
-    out_path = temp_dir() / f"{adata.sample_id}_markers.h5ad"
-    ad.write_h5ad(out_path)
-
-    result = await AnnData.store(
-        out_path,
-        sample_id=adata.sample_id,
-        organism=adata.organism,
-        source_cid=adata.cid,
-        n_obs=ad.n_obs,
-        n_vars=ad.n_vars,
-        stage="annotated",
-    )
-    return result
+    return await store_step(ad, adata, suffix="markers", stage="annotated")
