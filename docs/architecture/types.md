@@ -28,7 +28,7 @@ Subclasses declare `_asset_key`, a unique string naming the kind, plus typed dat
 
 **Extra keys.** A typed asset can carry keyvalues its class doesn't declare, as strings in `keyvalues`: an `Alignment` tagged `lane=3` stays an `Alignment`, and `assemble(lane="3")` finds it. Extras ride along between tasks, into the index and back through `assemble()`. A key is either a declared field or an extra, never both.
 
-A task writes an extra through `store`'s `keyvalues` argument: `Alignment.store(path, sample_id=..., keyvalues={"lane": "3"})`, or `Asset.store(path, keyvalues={"asset": "data", "lane": "3"})` for a kind no class describes. Passing an undeclared name as a keyword (`lane="3"`) raises, so a typo never becomes a key. Neither needs the storage client.
+A task writes an extra through `store`'s `keyvalues` argument, on a typed class or on a bare `Asset` (which also names its kind with an `asset` key). Passing an undeclared name as a keyword raises, so a typo never becomes a key. See [Writing a Task](../guides/writing-a-task.md) for an example. Neither needs the storage client.
 
 **Serialization.** Values must match their declared types without coercion, including elements of typed lists. `str` fields pass through unchanged; everything else round-trips through JSON (`True` → `"true"`, `12` → `"12"`, a list → a JSON array).
 

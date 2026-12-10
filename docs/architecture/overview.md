@@ -40,7 +40,7 @@ See [Workflows](workflows.md) for the workflow model.
 
 ## Surfaces
 
-The marimo notebook is the primary user surface. The hosted app serves a per-user dashboard: the user's Workspace, which holds every notebook (the tutorials seeded into it and community notebooks added to it), and an asset explorer for the user's data and the public tier. Notebooks are also where new tasks are prototyped before being promoted into the SDK. See [Notebooks](notebook.md) for the taxonomy, user archetypes, and promotion paths, and [Notebook Runtime](runtime.md) for what runs in a notebook's pod.
+The marimo notebook is the primary user surface. The hosted app serves a per-user dashboard: the user's Workspace, which holds every notebook (the tutorials seeded into it and community notebooks added to it), and an asset explorer for the user's data and the public tier. Notebooks are also where new tasks are prototyped before being promoted into the SDK. See [Notebooks](notebook.md) for the notebook types and promotion paths, and [Notebook Runtime](runtime.md) for what runs in a notebook's pod.
 
 For local use, the same image hosted notebooks run on, **`stargazer`**, opens a Marimo notebook in edit mode for running pipelines and exploring data locally, with Claude Code, OpenCode and Pi in its terminal — see [Notebook Runtime](runtime.md).
 

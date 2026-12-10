@@ -120,12 +120,15 @@ The `spec:` line is **module-level only** — class and function docstrings do n
 ### Directory Organization
 
 The project follows this structure:
-- `runtime/` - The notebook pod's runtime, never part of the package: `Dockerfile` (the one Stargazer image, built from the repo root), `proxy.py` (baked as the top-level module `sg_proxy`), `launch-notebook.sh`, `start-local.sh` (the image's local entrypoint), the HTML fragments the proxy injects, and `notebook_agent.md` (the terminal agent's `AGENTS.md`)
+- `runtime/` - The notebook pod's runtime, never part of the package: `Dockerfile` (the one Stargazer image, built from the repo root), `proxy.py` (baked as the top-level module `sg_proxy`), `launch-notebook.sh`, `check_package.py` (checks the built wheel's Python sources against the release's source tree), `start-local.sh` (the image's local entrypoint), the HTML fragments the proxy injects, and `notebook_agent.md` (the terminal agent's `AGENTS.md`)
 - `src/stargazer/` - Main package
   - `__init__.py` - Package root, re-exports key symbols
   - `config.py` - Centralized configuration: env var defaults, logger setup, `init_flyte()`, and what every task environment shares besides its image (the secrets, and the env vars forwarded on the devbox)
   - `images.py` - The images tasks run on: `task_image()` for a domain's, from its `env.py`'s header, and `notebook_image()` for a notebook's own tasks, from the notebook's header
   - `server.py` - MCP server implementation
+  - `execution.py` - Awaits Flyte runs and restores their declared output types
+  - `issue_reporting.py` - Notebook-to-dashboard SDK issue reporting
+  - `notebooks/` - Marimo notebook support: `notebook_env`, the UI helpers, the templates and the tutorials
   - `marshal.py` - Serialization helpers for MCP transport
   - `registry.py` - Task/workflow registry for MCP discovery
   - `tasks/` - Flyte task definitions, organized by domain subdirectory
@@ -134,7 +137,7 @@ The project follows this structure:
     - `scrna/` - Single-cell RNA-seq tasks (cluster, normalize, qc_filter, etc.), and `env.py`, `scrna_env` and its image's header
   - `workflows/` - Flyte workflow definitions (one module per pipeline)
   - `assets/` - Asset dataclasses (all inherit from `Asset` base class)
-  - `utils/` - Utility functions (subprocess, pinata, storage, index, cid, query)
+  - `utils/` - Utility functions (subprocess, pinata, publisher, storage, index, cid, query)
   - `bundles/` - Predefined workflow input bundles (YAML configs)
 - `tests/` - Test directory
   - `conftest.py` - Pytest configuration (Flyte init, fixture paths, an isolated store/index/cache per test; `PINATA_JWT` is stripped, and the pinata tier's own conftest sets it)
@@ -149,8 +152,9 @@ The project follows this structure:
   - `postgres/` - The postgres tier: the index tests against a throwaway Postgres container
   - `dsql/` - The dsql tier: the index tests against the real Aurora DSQL cluster, as its admin
   - Each top-level directory here belongs to exactly one tier (`TIERS` in `conftest.py`); the `write-tests` skill's Test Tiers says how each runs. A bare `pixi run pytest` is the `unit` tier and runs in pre-commit
-- `cli/` - Developer scripts: `docker_task_tests.py` (the tasks tier), `lock_envs.py` (the locks images install, with Flyte's pixi), `upload_to_pinata.py`, `diagrams.sh`, `wiki_lint.py` (see `cli/README.md`)
-- `.github/workflows/` - CI: `release.yml` (every image-changing merge publishes the image to GHCR under its SHA and pins it on infra's `main`; a calendar version also publishes the package to PyPI) and `docs.yml` (the docs site)
+- `cli/` - Developer scripts: `docker_task_tests.py` (the tasks tier), `lock_envs.py` (the locks images install, with Flyte's pixi), `upload_to_pinata.py`, `diagrams.sh`, `wiki_lint.py`, `explorer/` (an offline expedition through the SDK's import graph) (see `cli/README.md`)
+- `devbox/` - The local Flyte devbox's own setup: `setup.sh` and the manifests it applies (see `devbox/README.md`)
+- `.github/workflows/` - CI: `release.yml` (every image-changing merge publishes the image to GHCR under its SHA and pins it on infra's `main`; a calendar version also publishes the package to PyPI), `package.yml` (checks the built package's integrity on every PR and push to `main`) and `docs.yml` (the docs site)
 - `docs/` - Project documentation
   - `architecture/` - System design and contracts
   - `guides/` - Step-by-step walkthroughs with code examples
@@ -198,7 +202,7 @@ The project follows this structure:
 
 - Main SDK import: `import flyte`
 - Task environments are defined in their domains' `env.py`: `gatk_env` (GATK/BWA/samtools) in `tasks/gatk/env.py` and `scrna_env` (scanpy-based scRNA) in `tasks/scrna/env.py`
-- Decorate tasks with `@gatk_env.task` or `@scrna_env.task` (not a generic `pb_env`)
+- Decorate tasks with `@gatk_env.task` or `@scrna_env.task`
 - Async tasks are preferred for I/O operations
 - In v2, there is no separate `@workflow` decorator - workflows are tasks that call other tasks
 - Use `asyncio.gather` for parallel execution
