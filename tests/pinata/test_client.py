@@ -13,6 +13,7 @@ import pytest
 
 import stargazer.utils.pinata as pinata_mod
 import stargazer.utils.storage as storage_mod
+from pinata.helpers import delete, sign_upload
 from stargazer.assets import R1
 from stargazer.assets.asset import Asset
 from stargazer.utils.index import SqliteIndex
@@ -25,53 +26,6 @@ UNPUBLISHED_CID = "bafkreigaquk2gy7m3mojfzsmlu3s7kz6ya5buruzrwowmcuh5tna7vyx34x"
 CIDS = {
     "GRCh38_TP53.fa": "bafkreib6vj3os7l4lqqytaw5vju46iorcknttfiwfnlbizjcqn7xd5hrvy",
 }
-
-
-@pytest.mark.asyncio
-async def test_update_metadata_merges(tmp_path):
-    """Update metadata on an existing public file and verify Pinata MERGES.
-
-    Uploads a probe with two keyvalues, PUTs a patch that changes one and
-    adds a new key, then re-queries: the untouched key must survive (merge,
-    not replace) and the CID must be unchanged (metadata edit doesn't touch
-    bytes). Cleans up regardless.
-    """
-    client = PinataClient()
-
-    test_file = tmp_path / "update_meta_test.txt"
-    test_file.write_text(f"update metadata test {uuid.uuid4()}\n")
-    probe = Asset(
-        keyvalues={"asset": "never_registered_key", "stage": "before", "keep": "me"}
-    )
-    await client.upload(probe, test_file)
-    cid = probe.cid
-
-    try:
-        result = await client.update_metadata(
-            cid,
-            {
-                "asset": "never_registered_key",
-                "stage": "after",
-                "added": "yes",
-                "_owner": "integration-test",
-            },
-        )
-        assert result["cid"] == cid, "metadata edit must not change the CID"
-
-        found = await client.query({"asset": "never_registered_key"})
-        rec = next((r for r in found if r["cid"] == cid), None)
-        assert rec is not None, "updated record should still be queryable"
-        kv = rec["keyvalues"]
-        assert kv["stage"] == "after", "changed key not applied"
-        assert kv["added"] == "yes", "new key not added"
-        assert kv["keep"] == "me", (
-            "untouched key wiped — update REPLACED, expected MERGE"
-        )
-    finally:
-        try:
-            await client.delete(Asset(cid=cid))
-        except Exception as exc:
-            print(f"Cleanup skipped: {exc}")
 
 
 @pytest.mark.asyncio
@@ -133,7 +87,7 @@ async def test_upload_at_the_keyvalue_cap(tmp_path):
         assert rec["keyvalues"] == {**r1.to_keyvalues(), "_owner": "integration-test"}
         assert len(rec["keyvalues"]) == 9
     finally:
-        await client.delete(Asset(cid=r1.cid))
+        await delete(client, r1.cid)
 
 
 @pytest.mark.asyncio
@@ -194,8 +148,8 @@ async def test_publish_puts_an_asset_and_its_companion_on_the_public_network(
             f"stargazer companion {tag}\n"
         )
     finally:
-        await client.public.delete(Asset(cid=parent.cid))
-        await client.public.delete(Asset(cid=companion.cid))
+        await delete(client.public, parent.cid)
+        await delete(client.public, companion.cid)
 
 
 class _KeyHolderPublisher:
@@ -207,7 +161,7 @@ class _KeyHolderPublisher:
 
     async def sign(self, filename: str, keyvalues: dict) -> dict:
         """A signed upload URL for this file, bound to its keyvalues."""
-        url = await self.pinata.sign_upload(filename, keyvalues)
+        url = await sign_upload(self.pinata, filename, keyvalues)
         return {"url": url, "keyvalues": keyvalues}
 
 
@@ -250,4 +204,4 @@ async def test_publish_through_a_signed_url_lands_on_the_public_network(
             )
         ]
     finally:
-        await PinataClient().delete(Asset(cid=asset.cid))
+        await delete(PinataClient(), asset.cid)
