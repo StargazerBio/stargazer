@@ -31,6 +31,7 @@ All defaults are set in `config.py`. Importing the SDK preserves the host applic
 | `STARGAZER_PUBLISHER_URL` | The service that signs public uploads; without it, publishing uploads with `PINATA_JWT` | unset |
 | `PINATA_GATEWAY` | IPFS gateway for public downloads | The project's dedicated gateway |
 | `STARGAZER_API_KEY_SECRET` | The Flyte secret holding the project's API key (needed on a cluster with a login, such as Union) | unset |
+| `AWS_CONFIG_FILE` | The AWS config a bucket store reads a named `AWS_PROFILE` from (Flyte's storage ignores the profile without it) | `~/.aws/config` when `AWS_PROFILE` is set and that file exists |
 
 A hosted project's settings carry the store, index, owner, publisher and key secret's name to every task pod, so an environment passes no variables. `STARGAZER_ENV_VARS` forwards the submitter's explicitly-set ones for a cluster whose projects don't (the devbox), and the domain environments pass it for that reason. A cluster task whose store or index is still the local default raises on first use of the storage client instead of storing on the pod's disk.
 
