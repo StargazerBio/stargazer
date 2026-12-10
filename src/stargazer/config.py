@@ -37,6 +37,8 @@ Rules:
   Flyte's in-cluster client reads its key from, so a pod can call the cluster
   as its project. Union needs one; a cluster without a login (the devbox), or
   a local run, leaves it unset. Forwarded into every pod.
+- AWS_CONFIG_FILE: Defaults to ~/.aws/config when AWS_PROFILE is set and that
+  file exists, so a bucket store signs with the named profile locally.
 
 spec: [docs/architecture/configuration.md](../architecture/configuration.md)
 """
@@ -71,6 +73,14 @@ _STORAGE_KEYS = tuple(_LOCAL_STORAGE)
 _EXPLICIT_STORAGE = {k: os.environ[k] for k in _STORAGE_KEYS if os.environ.get(k)}
 for _key, _default in _LOCAL_STORAGE.items():
     os.environ.setdefault(_key, _default)
+
+# Flyte's S3 storage signs with a named AWS profile only when AWS_CONFIG_FILE
+# is set as well; with AWS_PROFILE alone it falls back to the EC2 metadata
+# endpoint, which off EC2 times out after about 30 s. boto3 reads the default
+# file on its own, so point Flyte at the same one.
+_AWS_CONFIG = Path.home() / ".aws" / "config"
+if os.environ.get("AWS_PROFILE") and _AWS_CONFIG.is_file():
+    os.environ.setdefault("AWS_CONFIG_FILE", str(_AWS_CONFIG))
 
 
 def configure_logging() -> None:
