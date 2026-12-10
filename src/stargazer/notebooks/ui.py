@@ -29,7 +29,8 @@ recovers one that failed, reusing the actions that succeeded.
 A notebook run with `--run-name <run>` (`marimo export html <nb> -- --run-name
 <run>`, or `marimo run`) is attached to that run with no code of its own:
 `run_location()` is fixed to "On the cluster" and `dispatch()` attaches by that
-name, so a finished run renders headless without submitting anything.
+name (ignoring the inputs it is given, and refusing a run of another task), so
+a finished run renders headless without submitting anything.
 
 A module of its own rather than part of the package `__init__`, because it
 imports marimo and the dashboard imports `stargazer.notebooks` without it.
@@ -115,19 +116,26 @@ async def dispatch(
     Set run_name to attach to a remote execution started elsewhere using
     Run.get; omit task inputs when attaching, since the execution keeps its
     original inputs. When it isn't passed, the notebook's `--run-name` CLI arg
-    stands in for it.
+    stands in for it: the task inputs the notebook passes are then ignored, and
+    the run has to be one of `task`, since a notebook may dispatch several tasks
+    and only one of them ran there.
 
     The first dispatch in a process that hasn't initialized Flyte calls
     `init_flyte()`, so a notebook needn't; one that has keeps its own.
     """
     if not is_initialized():
         init_flyte()
-    if run_name is None:
+    from_cli = run_name is None and _cli_run_name() is not None
+    if from_cli:
         run_name = _cli_run_name()
     if run_name is not None:
-        if location.value != "remote" or inputs:
+        if location.value != "remote" or (inputs and not from_cli):
             raise ValueError("To attach, choose On the cluster and omit task inputs.")
         run = await Run.get.aio(run_name)
+        if from_cli and run.action.task_name != task.name:
+            raise ValueError(
+                f"Run {run_name} is a run of {run.action.task_name}, not {task.name}."
+            )
         mo.output.append(mo.md(f"[View workflow run]({run.url})"))
         return next(iter((await collect_outputs(run, task)).values()))
     if location.value == "local":

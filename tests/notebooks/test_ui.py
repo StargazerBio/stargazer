@@ -29,7 +29,7 @@ async def add_one(x: int) -> int:
     return x + 1
 
 
-def _remote_run(stored, waited=None):
+def _remote_run(stored, waited=None, task_name="ui_test.add_one"):
     """A remote run handle whose one output is stored as the text `stored`.
 
     Like a real one, it decodes outputs only into the types the caller asks for
@@ -52,6 +52,7 @@ def _remote_run(stored, waited=None):
         """The run succeeded."""
 
     return SimpleNamespace(
+        action=SimpleNamespace(task_name=task_name),
         url="https://console/runs/existing",
         wait=SimpleNamespace(aio=wait),
         raise_for_status=SimpleNamespace(aio=raise_for_status),
@@ -299,6 +300,38 @@ async def test_dispatch_attaches_to_the_run_name_from_the_cli_args(monkeypatch):
 
     assert await dispatch(run_location(), add_one) == 7
     assert looked_up == ["cli-run"]
+
+
+async def test_cli_run_name_ignores_the_notebooks_task_inputs(monkeypatch):
+    """A notebook passes its inputs on every dispatch; the attached run keeps its own."""
+    from flyte.remote import Run
+
+    async def lookup(name):
+        """Return the execution that already exists on the backend."""
+        return _remote_run("7", waited=[])
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+
+    assert await dispatch(run_location(), add_one, x=99) == 7
+
+
+async def test_cli_run_name_refuses_a_run_of_another_task(monkeypatch):
+    """A notebook dispatching several tasks can't get one run's outputs for another."""
+    from flyte.remote import Run
+
+    async def lookup(name):
+        """Return a run of a different task."""
+        return _remote_run("7", waited=[], task_name="ui_test.other_task")
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+
+    with pytest.raises(ValueError) as error:
+        await dispatch(run_location(), add_one)
+    assert str(error.value) == (
+        "Run cli-run is a run of ui_test.other_task, not ui_test.add_one."
+    )
 
 
 async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(monkeypatch):
