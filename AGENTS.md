@@ -64,6 +64,7 @@ The agent harness is Claude Code's, kept in the formats other harnesses read too
 | `blast-radius` | A change could break something outside its diff (stored keyvalues, MCP wire format, Flyte images, notebook imports). Proves the one fact it's safe because of by running code |
 | `wiki` | Looking up Flyte, marimo or a wrapped tool's parameters; changing code a wiki page points at; adding a source to the wiki |
 | `verify-stargazer` | Before declaring a task, workflow, notebook or app change done. How to drive and check a change on each surface: a notebook headless against an isolated asset store, the devbox, the Union tenant as the test account |
+| `audit` | Sweeping this repo and infra for cruft: dead or condensable modules, repetition that wants a helper, inconsistency, excessive tests, stale or overexplaining docs. Every finding proven before it's reported |
 
 | Subagent | Use it for |
 |----------|------------|
