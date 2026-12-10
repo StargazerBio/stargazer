@@ -1,6 +1,7 @@
 ---
 title: scrublet-memory
-status: doing
+status: review
+pr: 224
 priority: normal
 created: 2026-12-08
 ---
@@ -56,5 +57,13 @@ The first check is done: nothing regressed. The pipeline was always within about
 - Doublet detection as its own task, or the cluster, moves the peak out of the notebook pod without lowering it.
 
 Side finding: scanpy 1.12.4 with pynndescent 0.8.0 fails in `neighbors` (`'csr_array' object has no attribute 'getnnz'`). It doesn't affect today's resolution.
+
+## Verification recipe
+
+`qc_filter` on the scRNA demo samples s1d1 and s1d3 (the `*_raw.h5ad` bundle files).
+
+- **Peak memory:** run `qc_filter`'s body in the `stargazer-scrna` image with `docker run --platform linux/amd64 --memory 6g`, one container per sample, and read `/sys/fs/cgroup/memory.peak` at the end. Passes: under ~3.4 GiB per sample (`main`: ~4.5 GiB for s1d1).
+- **Results:** count `predicted_doublet` from a spy around `sc.pp.scrublet`, and `n_obs` from the output. Passes: s1d1 232 doublets and 6,288 cells; s1d3 6 doublets and 7,157 cells.
+- **Union:** `flyte.run(mode="remote")` of `qc_filter` on each sample from the branch's checkout, as the test account in `u-pryce`/`development`. Passes: SUCCEEDED, with the same `n_obs` as the container runs. Then list `get run --in-phase running` and confirm none of yours is left.
 
 Related: [[board]], [[scrna-clustering]], [[scrna-notebook-hosted-deps]]
