@@ -10,24 +10,24 @@ The Broad Institute's Genome Analysis Toolkit, which most of Stargazer's germlin
 
 **The help was captured from GATK 4.6.2.0**, in `gatk_env`'s image. The image installs the `gatk4` that `src/stargazer/tasks/gatk/env.py.pixi.lock` pins, so when a flag matters, check that version (or `gatk --version` in the image) against the help's `Version:` line.
 
-| Tool | Help | Stargazer task |
-|------|------|----------------|
-| AnalyzeCovariates | [[gatk-analyzecovariates]] | none |
-| ApplyBQSR | [[gatk-applybqsr]] | `apply_bqsr` |
-| ApplyVQSR | [[gatk-applyvqsr]] | `apply_vqsr` |
-| BaseRecalibrator | [[gatk-baserecalibrator]] | `base_recalibrator` |
-| CombineGVCFs | [[gatk-combinegvcfs]] | `combine_gvcfs` |
-| CreateSequenceDictionary | [[gatk-createsequencedictionary]] | `create_sequence_dictionary` |
-| GenomicsDBImport | [[gatk-genomicsdbimport]] | `joint_call_gvcfs` |
-| GenotypeGVCFs | [[gatk-genotypegvcfs]] | `joint_call_gvcfs` |
-| HaplotypeCaller | [[gatk-haplotypecaller]] | `haplotype_caller` |
-| IndexFeatureFile | [[gatk-indexfeaturefile]] | `index_feature_file` |
-| MarkDuplicates | [[gatk-markduplicates]] | `mark_duplicates` |
-| MergeBamAlignment | [[gatk-mergebamalignment]] | `merge_bam_alignment` |
-| SortSam | [[gatk-sortsam]] | `sort_sam` |
-| VariantRecalibrator | [[gatk-variantrecalibrator]] | `variant_recalibrator` |
+| Tool | Help |
+|------|------|
+| AnalyzeCovariates | [[gatk-analyzecovariates]] |
+| ApplyBQSR | [[gatk-applybqsr]] |
+| ApplyVQSR | [[gatk-applyvqsr]] |
+| BaseRecalibrator | [[gatk-baserecalibrator]] |
+| CombineGVCFs | [[gatk-combinegvcfs]] |
+| CreateSequenceDictionary | [[gatk-createsequencedictionary]] |
+| GenomicsDBImport | [[gatk-genomicsdbimport]] |
+| GenotypeGVCFs | [[gatk-genotypegvcfs]] |
+| HaplotypeCaller | [[gatk-haplotypecaller]] |
+| IndexFeatureFile | [[gatk-indexfeaturefile]] |
+| MarkDuplicates | [[gatk-markduplicates]] |
+| MergeBamAlignment | [[gatk-mergebamalignment]] |
+| SortSam | [[gatk-sortsam]] |
+| VariantRecalibrator | [[gatk-variantrecalibrator]] |
 
-Each task's module is `src/stargazer/tasks/gatk/<task>.py`. `joint_call_gvcfs` runs GenomicsDBImport, then GenotypeGVCFs, in one task, and needs the amd64 image (`IMAGE_PLATFORM` in `images.py` says why).
+The tasks that wrap these tools, and the task each tool maps to, are in `docs/reference/catalog.md`; the modules are `src/stargazer/tasks/gatk/<task>.py`. `joint_call_gvcfs` needs the amd64 image (`IMAGE_PLATFORM` in `images.py` says why).
 
 ## Related
 
