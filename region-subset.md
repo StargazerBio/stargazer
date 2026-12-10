@@ -3,6 +3,7 @@ title: region-subset
 status: doing
 priority: normal
 created: 2026-12-09
+pr: 222
 ---
 
 Bounded germline runs need the inputs cut down to a chromosome or interval: the reference, its known-sites VCF and the reads. crop-gmm's notebook does all three by hand (`subset_reference_to_contig` with awk and bcftools, `subset_reads_to_contig` with bwa, awk and a read-name set), about 120 lines that any variant-calling workflow wanting a test-sized run would repeat. These become generic SDK tasks on `gatk_env`, using the tools its image already has (samtools, gatk), so the image needs no new package.
