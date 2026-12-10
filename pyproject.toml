@@ -152,7 +152,8 @@ cache-dir = ".ruff_cache"
 extend-select = ["TID251"]
 ignore = [
     # The proxy's relay and readiness code, the issue reporter and the pinata
-    # CLI catch broadly: a failure there must not take a request down.
+    # CLI catch broadly: a failure there must not take a request down, and a
+    # too-narrow `except` in the proxy's gate once turned a clean 401 into a 500.
     "BLE001",
     # try-except-pass in the proxy's relay and readiness code, best-effort.
     "S110",
