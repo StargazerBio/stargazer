@@ -77,3 +77,9 @@ To attach to a run started elsewhere, choose **On the cluster** and give its run
 ```python
 result = await dispatch(where, my_workflow, run_name="existing-run-name")
 ```
+
+A notebook started with `--run-name` attaches this way on its own. `run_location()` then offers only **On the cluster**, and `dispatch(where, my_workflow)` attaches to that run, so a finished run renders without running anything again:
+
+```bash
+marimo export html my_notebook.py -- --run-name existing-run-name
+```

@@ -258,6 +258,49 @@ async def test_attach_uses_native_run_lookup_without_submission(monkeypatch):
     assert looked_up == ["existing-run"]
 
 
+def test_run_location_is_fixed_to_the_cluster_when_a_run_name_is_given(monkeypatch):
+    """Attaching is remote only, so `--run-name` leaves no other choice."""
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "existing-run"})
+
+    where = run_location()
+
+    assert where.value == "remote"
+    assert list(where.options) == ["On the cluster"]
+
+
+def test_run_location_starts_on_this_machine_without_a_run_name(monkeypatch):
+    """Other CLI args leave the control as it is."""
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run": True})
+
+    where = run_location()
+
+    assert where.value == "local"
+    assert list(where.options) == ["On this machine", "On the cluster"]
+
+
+async def test_dispatch_attaches_to_the_run_name_from_the_cli_args(monkeypatch):
+    """With `--run-name`, dispatch attaches by that name and submits nothing."""
+    from flyte.remote import Run
+
+    looked_up = []
+
+    async def lookup(name):
+        """Return the execution that already exists on the backend."""
+        looked_up.append(name)
+        return _remote_run("7", waited=[])
+
+    def unexpected_submission(*args, **kwargs):
+        """Attachment must not start another execution."""
+        raise AssertionError("Attaching submitted another run")
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
+
+    assert await dispatch(run_location(), add_one) == 7
+    assert looked_up == ["cli-run"]
+
+
 async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(monkeypatch):
     """A missing/inaccessible selected execution is an error, not a new analysis."""
     from flyte.remote import Run
