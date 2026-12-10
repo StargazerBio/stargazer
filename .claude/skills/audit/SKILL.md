@@ -51,7 +51,7 @@ By default the audit covers everything, at `origin/main` of both repos. The user
 - an unused fixture
 - a test in the wrong tier
 
-To show that two tests overlap, show it from coverage (`pytest --cov --cov-context=test`), not from their names.
+To show that two tests overlap, show it from coverage (`COVERAGE_CORE=ctrace pytest --cov --cov-context=test`), not from their names. Coverage's default core on Python 3.14 records contexts for only some of the tests, which is why `ctrace` is set.
 
 **Docs.** Out of date means the doc names a file, symbol, flag, env var or command that is gone or behaves differently. Check the name in the code, and run the command when that's cheap. Overexplained means an architecture doc that carries per-function mechanics or code, an example copied across docs, a guide explaining basics to a competent reader, hedges and restated context, or history and decision logs in a durable doc. The `write-docs` skill is the bar. Also check for:
 - a doc missing from the nav
