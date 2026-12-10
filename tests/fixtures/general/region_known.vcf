@@ -1,0 +1,12 @@
+##fileformat=VCFv4.2
+##contig=<ID=ctgA,length=1200>
+##contig=<ID=ctgB,length=800>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+ctgA	50	.	C	G	.	.	.
+ctgA	300	.	T	A	.	.	.
+ctgA	600	.	C	G	.	.	.
+ctgA	900	.	T	A	.	.	.
+ctgA	1100	.	C	G	.	.	.
+ctgB	80	.	C	G	.	.	.
+ctgB	400	.	A	C	.	.	.
+ctgB	700	.	C	G	.	.	.

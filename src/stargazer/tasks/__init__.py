@@ -14,11 +14,16 @@ from stargazer.tasks.gatk.index_feature_file import index_feature_file
 from stargazer.tasks.gatk.joint_call_gvcfs import joint_call_gvcfs
 from stargazer.tasks.gatk.mark_duplicates import mark_duplicates
 from stargazer.tasks.gatk.merge_bam_alignment import merge_bam_alignment
+from stargazer.tasks.gatk.select_variants import subset_variants
 from stargazer.tasks.gatk.sort_sam import sort_sam
 from stargazer.tasks.gatk.variant_recalibrator import variant_recalibrator
 from stargazer.tasks.general.bwa import bwa_index, bwa_mem
 from stargazer.tasks.general.bwa_mem2 import bwa_mem2_index, bwa_mem2_mem
-from stargazer.tasks.general.samtools import samtools_faidx
+from stargazer.tasks.general.samtools import (
+    extract_contigs,
+    samtools_faidx,
+    subset_reads,
+)
 from stargazer.tasks.scrna.cluster import cluster
 from stargazer.tasks.scrna.find_markers import find_markers
 from stargazer.tasks.scrna.normalize import normalize
@@ -37,6 +42,7 @@ __all__ = [
     "cluster",
     "combine_gvcfs",
     "create_sequence_dictionary",
+    "extract_contigs",
     "find_markers",
     "haplotype_caller",
     "index_feature_file",
@@ -49,5 +55,7 @@ __all__ = [
     "samtools_faidx",
     "select_features",
     "sort_sam",
+    "subset_reads",
+    "subset_variants",
     "variant_recalibrator",
 ]

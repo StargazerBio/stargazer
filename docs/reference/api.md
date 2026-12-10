@@ -60,6 +60,7 @@
 ::: stargazer.tasks.gatk.joint_call_gvcfs
 ::: stargazer.tasks.gatk.mark_duplicates
 ::: stargazer.tasks.gatk.merge_bam_alignment
+::: stargazer.tasks.gatk.select_variants
 ::: stargazer.tasks.gatk.sort_sam
 ::: stargazer.tasks.gatk.variant_recalibrator
 ::: stargazer.tasks.general.bwa
