@@ -1,6 +1,6 @@
 ---
 title: region-subset
-status: doing
+status: review
 priority: normal
 created: 2026-12-09
 pr: 222
@@ -10,10 +10,10 @@ Bounded germline runs need the inputs cut down to a chromosome or interval: the 
 
 ## Plan
 
-- [ ] `extract_contigs(ref, contigs, build) -> Reference`: `samtools faidx` the named whole contigs into a new FASTA stored under the new build (whole contigs only, so names stay valid downstream). Indexing stays the existing tasks' job.
-- [ ] `subset_variants(vcf, regions) -> <same asset type>`: `gatk SelectVariants -L` per region, for known sites or any VCF, indexed output as the existing VCF tasks store it.
-- [ ] `subset_reads(alignment, regions, min_mapq=20) -> (R1, R2)`: from a coordinate-sorted, indexed alignment, `samtools view -q` the regions, collate, `samtools fastq` to paired R1/R2 with `mate_cid` wired, singletons dropped. Pairs with one mate in the region and one outside are dropped too; document it.
-- [ ] Tasks-tier tests in `gatk_env`'s image with small generated fixtures, literal expected contigs/record counts.
-- [ ] Docs: tasks catalog and the relevant architecture doc.
+- [x] `extract_contigs(ref, contigs, build) -> Reference`: `samtools faidx` the named whole contigs into a new FASTA stored under the new build (whole contigs only, so names stay valid downstream). Indexing stays the existing tasks' job.
+- [x] `subset_variants(vcf: Variants, regions) -> Variants` and `subset_known_sites(known_sites: KnownSites, regions) -> KnownSites` (a `KnownSites | Variants` union failed Flyte's type engine on the tenant, run un4n6rsrrr662jvl722h, so it's two tasks over one helper): `gatk SelectVariants -L` per region, for known sites or any VCF, indexed output as the existing VCF tasks store it.
+- [x] `subset_reads(alignment, regions, min_mapq=20) -> (R1, R2)`: from a coordinate-sorted, indexed alignment, `samtools view -q` the regions, collate, `samtools fastq` to paired R1/R2 with `mate_cid` wired, singletons dropped. Pairs with one mate in the region and one outside are dropped too; document it.
+- [x] Tasks-tier tests in `gatk_env`'s image with small generated fixtures, literal expected contigs/record counts.
+- [x] Docs: tasks catalog and the relevant architecture doc.
 
 Related: [[board]], [[remote-fetch]]
