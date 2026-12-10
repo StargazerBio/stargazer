@@ -30,7 +30,7 @@ async def reduce_dimensions(
         AnnData asset with PCA (.obsm["X_pca"]), neighbors, and UMAP (.obsm["X_umap"])
 
     Reference:
-        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.tl.pca.html
+        https://scanpy.readthedocs.io/en/stable/api/generated/scanpy.pp.pca.html
     """
     import scanpy as sc
 
