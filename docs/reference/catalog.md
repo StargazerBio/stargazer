@@ -9,7 +9,7 @@
 | `base_recalibrator` | Generate a Base Quality Score Recalibration report. | `alignment` (`Alignment`), `ref` (`Reference`), `known_sites` (`list[KnownSites]`) |
 | `bwa_index` | Create BWA index files for a reference genome using bwa index. | `ref` (`Reference`) |
 | `bwa_mem` | Align FASTQ reads to reference genome using BWA-MEM. | `ref` (`Reference`), `r1` (`R1`), `r2` (`R2 | NoneType`), `read_group` (`dict[str, str] | NoneType`) |
-| `bwa_mem2_index` | Create BWA-MEM2 index files for a reference genome. | `ref` (`Reference`) |
+| `bwa_mem2_index` | Create BWA-MEM2 index files for a reference genome using bwa-mem2 index. | `ref` (`Reference`) |
 | `bwa_mem2_mem` | Align FASTQ reads to reference genome using BWA-MEM2. | `ref` (`Reference`), `r1` (`R1`), `r2` (`R2 | NoneType`), `read_group` (`dict[str, str] | NoneType`) |
 | `cluster` | Assign cells to clusters using the Leiden algorithm. | `adata` (`AnnData`), `resolution` (`float`), `key_added` (`str`) |
 | `combine_gvcfs` | Combine multiple per-sample GVCFs into a single multi-sample GVCF. | `gvcfs` (`list[Variants]`), `ref` (`Reference`), `cohort_id` (`str`) |
