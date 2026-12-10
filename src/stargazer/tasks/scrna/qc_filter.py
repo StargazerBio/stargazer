@@ -27,9 +27,10 @@ async def qc_filter(
     """Filter low-quality cells and genes from raw scRNA-seq data.
 
     Applies standard QC filters: minimum gene/cell thresholds, mitochondrial
-    gene percentage, and scrublet doublet detection. The mitochondrial,
-    ribosomal and hemoglobin genes are picked by the input asset's
-    `organism` ("human" or "mouse", any case).
+    gene percentage, and scrublet doublet detection (without mean-centering,
+    which keeps the matrix sparse). The mitochondrial, ribosomal and
+    hemoglobin genes are picked by the input asset's `organism` ("human" or
+    "mouse", any case).
 
     Args:
         adata: Raw AnnData asset (.h5ad)
@@ -70,7 +71,10 @@ async def qc_filter(
         ad, qc_vars=["mt", "ribo", "hb"], inplace=True, log1p=True
     )
 
-    sc.pp.scrublet(ad, batch_key=batch_key or None)
+    # The default mean_center=True densifies the matrix: a demo sample peaks
+    # near 4.5 GiB, against 3.3 GiB without it, which leaves the pipeline room
+    # inside a 6 GiB notebook pod.
+    sc.pp.scrublet(ad, batch_key=batch_key or None, mean_center=False)
 
     ad = ad[ad.obs["pct_counts_mt"] < max_pct_mt]
     ad = ad[~ad.obs["predicted_doublet"]]
