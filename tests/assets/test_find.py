@@ -6,19 +6,6 @@ from stargazer.assets.reads import R1, R2
 from stargazer.assets.reference import Reference, ReferenceIndex
 
 
-@pytest.fixture
-def write(tmp_path):
-    """Write a small file with unique contents and return its path."""
-
-    def _write(name: str) -> object:
-        path = tmp_path / "files" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"contents of {name}\n")
-        return path
-
-    return _write
-
-
 async def test_find_returns_the_one_match_of_its_type(write):
     """find() skips other types under the same filters."""
     ref = await Reference.store(write("ref.fa"), build="GRCh38")

@@ -21,7 +21,6 @@ def make_ref() -> Reference:
     )
 
 
-@pytest.mark.asyncio
 async def test_combine_gvcfs_merges_samples():
     """Test that combine_gvcfs merges multiple GVCFs."""
     sample_ids = ["NA12829", "NA12891", "NA12892"]
@@ -51,14 +50,12 @@ async def test_combine_gvcfs_merges_samples():
     assert header.split("\t")[9:] == sample_ids
 
 
-@pytest.mark.asyncio
 async def test_combine_gvcfs_rejects_empty_list():
     """Test that combine_gvcfs raises error for empty list."""
     with pytest.raises(ValueError, match="cannot be empty"):
         await combine_gvcfs(gvcfs=[], ref=Reference(build="test"))
 
 
-@pytest.mark.asyncio
 async def test_combine_gvcfs_rejects_vcf_input():
     """Test that combine_gvcfs raises error when any input is VCF (not GVCF)."""
     vcf = Variants(

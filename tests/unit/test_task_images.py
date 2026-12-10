@@ -5,7 +5,9 @@ A checkout puts its source on top. An installed package has no
 PyPI.
 """
 
+import re
 import sys
+import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
@@ -33,6 +35,17 @@ def _pixi_manifest(image) -> str:
     )
 
 
+def _header_pins(path: Path) -> list[str]:
+    """The pixi dependency lines `path`'s PEP 723 header asks its image to install."""
+    block = re.search(
+        r"^# /// script\n(.*?)^# ///$", path.read_text(), re.MULTILINE | re.DOTALL
+    )
+    header = tomllib.loads(re.sub(r"^# ?", "", block.group(1), flags=re.MULTILINE))
+    conda = header["tool"]["pixi"]["dependencies"]
+    pypi = [d for d in header["dependencies"] if d == "stargazer-bio"]
+    return [f'{n} = "{v}"' for n, v in conda.items()] + [f'{n} = "*"' for n in pypi]
+
+
 def _above_header(image) -> list:
     """`image`'s layers after its header's, the ones its base doesn't bring."""
     layers = list(image._layers)
@@ -46,7 +59,8 @@ def test_an_installed_package_builds_its_task_image_from_the_header(installed):
     packages = [
         p for layer in _above_header(image) for p in getattr(layer, "packages", ())
     ]
-    assert 'gatk4 = "4.6.*"' in _pixi_manifest(image)
+    manifest = _pixi_manifest(image)
+    assert all(pin in manifest for pin in _header_pins(GATK_ENV))
     assert packages == [f"stargazer-bio=={VERSION}"]
 
 
@@ -64,8 +78,7 @@ def test_a_notebook_image_builds_from_its_header_without_the_pods_sdk_path():
     """The header's packages install, its SDK from PyPI; the pod-only path is gone."""
     manifest = _pixi_manifest(images.notebook_image(TEMPLATE, "stargazer-template"))
 
-    assert 'bcftools = "1.*"' in manifest
-    assert 'stargazer-bio = "*"' in manifest
+    assert all(pin in manifest for pin in _header_pins(TEMPLATE))
     assert "/stargazer" not in manifest
 
 

@@ -85,7 +85,6 @@ class TestLoadManifest:
 class TestFetchBundle:
     """Tests for fetching a bundle into the cache and the index."""
 
-    @pytest.mark.asyncio
     async def test_registers_files_in_the_index(self, bundle_dir, cached_bundle):
         """Each file's manifest keyvalues land in the index, findable by assemble()."""
         await fetch_bundle("test_demo")
@@ -97,7 +96,6 @@ class TestFetchBundle:
         assert row["uri"] == f"{cached_bundle.gateway}/ipfs/bafyTestCID1"
         assert row["name"] == "s1d1.h5ad"
 
-    @pytest.mark.asyncio
     async def test_reports_local_copies(self, bundle_dir, cached_bundle):
         """Results carry each file's local path and whether it was already cached."""
         results = await fetch_bundle("test_demo")
@@ -109,7 +107,6 @@ class TestFetchBundle:
         assert results[0]["keyvalues"]["bundle"] == "test_demo"
         assert all(r["cached"] for r in results)
 
-    @pytest.mark.asyncio
     async def test_fetching_twice_keeps_one_row_per_file(
         self, bundle_dir, cached_bundle
     ):

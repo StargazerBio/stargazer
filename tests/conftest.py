@@ -14,9 +14,12 @@ Every test runs against its own empty store, index and cache under tmp_path
 """
 
 import importlib.util
+import inspect
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 # Strip PINATA_JWT before importing stargazer so no client gets a public tier.
 os.environ.pop("PINATA_JWT", None)
@@ -86,12 +89,17 @@ def make_client(
     public=None,
     gateway: str | None = None,
     publisher=None,
+    share: StorageClient | None = None,
 ) -> StorageClient:
-    """A storage client whose store, index and cache (`cache`) live under `root`."""
+    """A storage client whose store, index and cache (`cache`) live under `root`.
+
+    `share` makes it use another client's store and index instead, as a second
+    pod of the same project does.
+    """
     return StorageClient(
         local_dir=root / cache,
-        store_root=str(root / "store"),
-        index=SqliteIndex(root / "index.db"),
+        store_root=share.store_root if share else str(root / "store"),
+        index=share.index if share else SqliteIndex(root / "index.db"),
         public=public,
         gateway=gateway,
         publisher=publisher,
@@ -149,6 +157,55 @@ class FakePublicTier:
             }
         )
         component.cid = self.cid or compute_cid(path)
+
+
+def fake_run(outputs, *, fail: Exception | None = None) -> SimpleNamespace:
+    """A Flyte run handle, as `.aio` calls see it.
+
+    Like a real one, it refuses outputs until `wait` has finished, and decodes
+    them only into the types the caller asks for (`typed_outputs`). `outputs`
+    is called with those types and returns (or awaits to) the decoded dict. A
+    run given `fail` raises it from `raise_for_status` and has no outputs to read.
+    """
+    waited: list[bool] = []
+
+    async def wait():
+        """Mark the run finished."""
+        waited.append(True)
+
+    async def raise_for_status():
+        """Raise the run's failure, if it has one."""
+        assert waited, "status read before the run finished"
+        if fail is not None:
+            raise fail
+
+    async def typed_outputs(types):
+        """Decode the outputs into the types asked for."""
+        if not waited:
+            raise RuntimeError("Action is not in a terminal state")
+        assert fail is None, "a failed run has no outputs to read"
+        decoded = outputs(types)
+        return await decoded if inspect.isawaitable(decoded) else decoded
+
+    return SimpleNamespace(
+        waited=waited,
+        wait=SimpleNamespace(aio=wait),
+        raise_for_status=SimpleNamespace(aio=raise_for_status),
+        typed_outputs=SimpleNamespace(aio=typed_outputs),
+    )
+
+
+@pytest.fixture
+def write(tmp_path) -> Callable[[str], Path]:
+    """Write a small file with unique contents and return its path."""
+
+    def _write(name: str) -> Path:
+        path = tmp_path / "files" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"contents of {name}\n")
+        return path
+
+    return _write
 
 
 @pytest.fixture(scope="session", autouse=True)

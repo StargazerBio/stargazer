@@ -16,6 +16,12 @@ from conftest import GENERAL_FIXTURES_DIR
 import stargazer.utils.cid as cid_module
 from stargazer.utils.cid import CidBuilder, compute_cid
 
+# What Pinata assigned the fixtures: one raw leaf, and one node over three chunks.
+REF_CID = "bafkreib6vj3os7l4lqqytaw5vju46iorcknttfiwfnlbizjcqn7xd5hrvy"
+R1_CID = "bafybeia3lsmhibzqk3uo5phryz4wurlj26pn74klczwbmnxq3pf5q3iyy4"
+R2_CID = "bafybeihd3nqlci7mlotdbbxrstxchesmafsytcsltaa2jdfgppeawh3cui"
+EMPTY_CID = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+
 # 175 chunks of 256 KiB: one more than a single node can link.
 ONE_PAST_A_NODE = 174 * 256 * 1024 + 1
 # Piece sizes the builder is fed in: a byte at a time, a prime that never
@@ -48,16 +54,16 @@ def past_one_node(tmp_path_factory):
         # One block: the CID is the raw leaf itself.
         (
             "GRCh38_TP53.fa",
-            "bafkreib6vj3os7l4lqqytaw5vju46iorcknttfiwfnlbizjcqn7xd5hrvy",
+            REF_CID,
         ),
         # Three chunks under one UnixFS node.
         (
             "NA12829_TP53_R1.fq.gz",
-            "bafybeia3lsmhibzqk3uo5phryz4wurlj26pn74klczwbmnxq3pf5q3iyy4",
+            R1_CID,
         ),
         (
             "NA12829_TP53_R2.fq.gz",
-            "bafybeihd3nqlci7mlotdbbxrstxchesmafsytcsltaa2jdfgppeawh3cui",
+            R2_CID,
         ),
     ],
 )
@@ -70,10 +76,7 @@ def test_empty_file_is_the_zero_byte_raw_leaf(tmp_path):
     """An empty file is a single empty raw block."""
     empty = tmp_path / "empty"
     empty.write_bytes(b"")
-    assert (
-        compute_cid(empty)
-        == "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
-    )
+    assert compute_cid(empty) == EMPTY_CID
 
 
 def test_two_levels_when_chunks_overflow_one_node(past_one_node):
@@ -101,11 +104,11 @@ def test_three_levels(past_one_node, monkeypatch):
     [
         (
             "GRCh38_TP53.fa",
-            "bafkreib6vj3os7l4lqqytaw5vju46iorcknttfiwfnlbizjcqn7xd5hrvy",
+            REF_CID,
         ),
         (
             "NA12829_TP53_R1.fq.gz",
-            "bafybeia3lsmhibzqk3uo5phryz4wurlj26pn74klczwbmnxq3pf5q3iyy4",
+            R1_CID,
         ),
     ],
 )
@@ -118,6 +121,5 @@ def test_builder_with_no_bytes_is_the_zero_byte_raw_leaf():
     """Nothing fed, or only empty pieces: the empty file's CID."""
     fed_empty = CidBuilder()
     fed_empty.update(b"")
-    expected = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
-    assert CidBuilder().cid() == expected
-    assert fed_empty.cid() == expected
+    assert CidBuilder().cid() == EMPTY_CID
+    assert fed_empty.cid() == EMPTY_CID

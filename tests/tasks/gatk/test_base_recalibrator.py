@@ -11,7 +11,6 @@ from stargazer.tasks.gatk.base_recalibrator import base_recalibrator
 KNOWN_SITES_VCF = "Mills_and_1000G_gold_standard.indels.TP53.hg38.vcf"
 
 
-@pytest.mark.asyncio
 async def test_base_recalibrator_creates_report():
     """Test that base_recalibrator returns a BQSRReport."""
     sample_id = "NA12829_TP53_markdup"
@@ -47,7 +46,6 @@ async def test_base_recalibrator_creates_report():
     assert (await result.fetch()).exists()
 
 
-@pytest.mark.asyncio
 async def test_base_recalibrator_rejects_empty_known_sites():
     """Test that base_recalibrator raises error for empty known_sites."""
     with pytest.raises(ValueError, match="known_sites list cannot be empty"):

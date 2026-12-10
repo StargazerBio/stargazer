@@ -11,7 +11,6 @@ from stargazer.assets import Reference, ReferenceIndex
 from stargazer.tasks.general.samtools import samtools_faidx
 
 
-@pytest.mark.asyncio
 async def test_samtools_faidx():
     """Test samtools faidx creates .fai index file."""
     ref = Reference(path=GENERAL_FIXTURES_DIR / "GRCh38_TP53.fa", build="GRCh38")
@@ -26,7 +25,6 @@ async def test_samtools_faidx():
     assert result.path.name.endswith(".fai")
 
 
-@pytest.mark.asyncio
 async def test_samtools_faidx_missing_file():
     """Test that samtools_faidx raises error when reference file is missing."""
     ref = Reference(path=Path("/nonexistent/path/ref.fasta"), build="GRCh38")

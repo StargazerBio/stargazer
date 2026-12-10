@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from stargazer.assets import Reference
 from stargazer.marshal import marshal_output
 
@@ -18,17 +20,6 @@ def test_marshal_output_reference():
     assert result["keyvalues"]["build"] == "GRCh38"
 
 
-def test_marshal_output_path():
-    result = marshal_output(Path("/tmp/file.txt"))
-    assert result == "/tmp/file.txt"
-
-
-def test_marshal_output_tuple():
-    """Tuple becomes {"o0": ..., "o1": ...}."""
-    result = marshal_output((Path("/a"), Path("/b")))
-    assert result == {"o0": "/a", "o1": "/b"}
-
-
 def test_marshal_output_list():
     refs = [Reference(build="A"), Reference(build="B")]
     result = marshal_output(refs)
@@ -36,10 +27,18 @@ def test_marshal_output_list():
     assert result[0]["keyvalues"]["build"] == "A"
 
 
-def test_marshal_output_none():
-    assert marshal_output(None) is None
-
-
-def test_marshal_output_primitive():
-    assert marshal_output("hello") == "hello"
-    assert marshal_output(42) == 42
+@pytest.mark.parametrize(
+    ("output", "marshalled"),
+    [
+        (Path("/tmp/file.txt"), "/tmp/file.txt"),
+        ((Path("/a"), Path("/b")), {"o0": "/a", "o1": "/b"}),
+        (None, None),
+        ("hello", "hello"),
+        (42, 42),
+    ],
+    ids=["path", "tuple", "none", "string", "int"],
+)
+def test_marshal_output_passes_plain_values_through(output, marshalled):
+    """Paths become strings, a tuple becomes {"o0": ..., "o1": ...}, primitives
+    and None are unchanged."""
+    assert marshal_output(output) == marshalled

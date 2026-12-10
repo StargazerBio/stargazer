@@ -2,14 +2,12 @@
 Tests for create_sequence_dictionary task.
 """
 
-import pytest
 from conftest import GENERAL_FIXTURES_DIR
 
 from stargazer.assets import Reference, SequenceDict
 from stargazer.tasks.gatk.create_sequence_dictionary import create_sequence_dictionary
 
 
-@pytest.mark.asyncio
 async def test_create_sequence_dictionary_creates_dict():
     """Test create_sequence_dictionary creates .dict file."""
     ref = Reference(

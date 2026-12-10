@@ -9,6 +9,7 @@ import flyte
 import flyte._initialize as flyte_init
 import marimo as mo
 import pytest
+from conftest import fake_run
 from flyte._initialize import get_init_config, init_config_context
 from flyte._internal.resolvers.default import DefaultTaskResolver
 from flyte.models import ActionPhase
@@ -29,33 +30,26 @@ async def add_one(x: int) -> int:
     return x + 1
 
 
-def _remote_run(stored, waited=None):
+def _remote_run(stored):
     """A remote run handle whose one output is stored as the text `stored`.
 
-    Like a real one, it decodes outputs only into the types the caller asks for
-    (`typed_outputs`); its schema-guessed `outputs()` are look-alikes without the
-    real class's methods. Outputs are refused until `waited` is non-empty.
+    Outputs decode only into the types the caller asks for, as a real run's do.
     """
-    waited = [True] if waited is None else waited
+    run = fake_run(lambda types: {name: kind(stored) for name, kind in types.items()})
+    run.url = "https://console/runs/existing"
+    return run
 
-    async def wait():
-        """Mark the run finished."""
-        waited.append(True)
 
-    async def typed_outputs(types):
-        """Decode each stored output into the type asked for it."""
-        if not waited:
-            raise RuntimeError("Action is not in a terminal state")
-        return {name: kind(stored) for name, kind in types.items()}
+@pytest.fixture
+def cluster():
+    """The run-location control, set to the cluster."""
+    return mo.ui.radio(options=run_location().options, value="On the cluster")
 
-    async def raise_for_status():
-        """The run succeeded."""
 
-    return SimpleNamespace(
-        url="https://console/runs/existing",
-        wait=SimpleNamespace(aio=wait),
-        raise_for_status=SimpleNamespace(aio=raise_for_status),
-        typed_outputs=SimpleNamespace(aio=typed_outputs),
+def _submits(monkeypatch, submit):
+    """Patch `flyte.with_runcontext` so a run's `run.aio` is `submit`."""
+    return _record_modes(
+        monkeypatch, lambda mode, **_: SimpleNamespace(run=SimpleNamespace(aio=submit))
     )
 
 
@@ -121,29 +115,26 @@ async def test_an_sdk_task_on_this_machine_runs_in_the_kernel(monkeypatch, tmp_p
     assert Path(await index.fetch()).read_text() == "chrT\t20\t6\t10\t11\n"
 
 
-async def test_dispatch_runs_on_the_cluster_when_picked(monkeypatch):
+async def test_dispatch_runs_on_the_cluster_when_picked(monkeypatch, cluster):
     """Picking the cluster submits a remote run and returns its output once done,
     as the type the task declares."""
     submitted = []
-    run = _remote_run("7", waited=[])
+    run = _remote_run("7")
 
     async def submit(task, **inputs):
         """Record what was submitted and hand back the run."""
         submitted.append((task, inputs))
         return run
 
-    modes = _record_modes(
-        monkeypatch, lambda mode, **_: SimpleNamespace(run=SimpleNamespace(aio=submit))
-    )
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    modes = _submits(monkeypatch, submit)
 
-    assert await dispatch(where, add_one, x=1) == 7
+    assert await dispatch(cluster, add_one, x=1) == 7
     assert modes == ["remote"]
     assert submitted == [(add_one, {"x": 1})]
 
 
 async def test_cluster_run_bundles_from_where_the_task_was_imported(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, cluster
 ):
     """A task from a top-level module outside the package, as a workspace notebook's
     are, goes to the cluster with its own directory as the code bundle's root."""
@@ -168,16 +159,13 @@ async def test_cluster_run_bundles_from_where_the_task_was_imported(
         submitted.append((root, DefaultTaskResolver().loader_args(task, root)))
         return _remote_run("4")
 
-    _record_modes(
-        monkeypatch, lambda mode, **_: SimpleNamespace(run=SimpleNamespace(aio=submit))
-    )
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    _submits(monkeypatch, submit)
 
-    assert await dispatch(where, module.double, x=2) == 4
+    assert await dispatch(cluster, module.double, x=2) == 4
     assert submitted == [(tmp_path, ["mod", "my_notebook", "instance", "double"])]
 
 
-async def _bundle_root_of(monkeypatch, task, root):
+async def _bundle_root_of(monkeypatch, cluster, task, root):
     """The code bundle's root a cluster dispatch of `task` submits with, given
     `root` as the one `init_flyte()` set."""
     roots = []
@@ -187,17 +175,14 @@ async def _bundle_root_of(monkeypatch, task, root):
         roots.append(get_init_config().root_dir)
         return _remote_run("chrT")
 
-    _record_modes(
-        monkeypatch, lambda mode, **_: SimpleNamespace(run=SimpleNamespace(aio=submit))
-    )
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
+    _submits(monkeypatch, submit)
     with init_config_context(get_init_config().replace(root_dir=root)):
-        await dispatch(where, task, ref=None)
+        await dispatch(cluster, task, ref=None)
     return roots
 
 
 async def test_an_installed_sdk_task_bundles_from_init_flytes_root(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, cluster
 ):
     """With the SDK installed, a task imported from it keeps the root `init_flyte()`
     set, the running notebook's folder: its module is in site-packages, which Flyte
@@ -205,16 +190,20 @@ async def test_an_installed_sdk_task_bundles_from_init_flytes_root(
     monkeypatch.setattr(images, "PROJECT_ROOT", tmp_path)
     workspace = tmp_path / "workspace"
 
-    assert await _bundle_root_of(monkeypatch, samtools_faidx, workspace) == [workspace]
+    assert await _bundle_root_of(monkeypatch, cluster, samtools_faidx, workspace) == [
+        workspace
+    ]
 
 
 async def test_a_checkout_sdk_task_bundles_from_the_checkouts_source(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, cluster
 ):
     """From a checkout, a task imported from the SDK carries the checkout's source."""
     source = Path(config.__file__).resolve().parents[1]
 
-    assert await _bundle_root_of(monkeypatch, samtools_faidx, tmp_path) == [source]
+    assert await _bundle_root_of(monkeypatch, cluster, samtools_faidx, tmp_path) == [
+        source
+    ]
 
 
 async def test_dispatch_initializes_flyte_when_nothing_has(monkeypatch):
@@ -236,16 +225,14 @@ async def test_dispatch_keeps_an_initialization_already_made(monkeypatch):
     assert get_init_config().project == "my-own-project"
 
 
-async def test_attach_uses_native_run_lookup_without_submission(monkeypatch):
+async def test_attach_uses_native_run_lookup_without_submission(monkeypatch, cluster):
     """A restarted notebook retrieves a selected run and its declared output type."""
-    from flyte.remote import Run
-
     looked_up = []
 
     async def lookup(name):
         """Return the execution that already exists on the backend."""
         looked_up.append(name)
-        return _remote_run("7", waited=[])
+        return _remote_run("7")
 
     def unexpected_submission(*args, **kwargs):
         """Attachment must not start another execution."""
@@ -253,14 +240,14 @@ async def test_attach_uses_native_run_lookup_without_submission(monkeypatch):
 
     monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
     monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
-    assert await dispatch(where, add_one, run_name="existing-run") == 7
+    assert await dispatch(cluster, add_one, run_name="existing-run") == 7
     assert looked_up == ["existing-run"]
 
 
-async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(monkeypatch):
+async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(
+    monkeypatch, cluster
+):
     """A missing/inaccessible selected execution is an error, not a new analysis."""
-    from flyte.remote import Run
 
     async def lookup(name):
         """The selected run cannot be retrieved."""
@@ -272,28 +259,30 @@ async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(monkeypatch)
 
     monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
     monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
     with pytest.raises(RuntimeError, match="Run is inaccessible"):
-        await dispatch(where, add_one, run_name="existing-run")
+        await dispatch(cluster, add_one, run_name="existing-run")
 
 
-async def test_attach_rejects_new_inputs_instead_of_silently_ignoring_them():
+async def test_attach_rejects_new_inputs_instead_of_silently_ignoring_them(cluster):
     """Existing runs use their recorded inputs; changing parameters is a new run."""
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
     with pytest.raises(ValueError, match="omit task inputs"):
-        await dispatch(where, add_one, run_name="existing-run", x=99)
+        await dispatch(cluster, add_one, run_name="existing-run", x=99)
 
 
-async def test_hosted_submission_is_labeled_and_linked_before_wait(monkeypatch):
+async def test_hosted_submission_is_labeled_and_linked_before_wait(
+    monkeypatch, cluster
+):
     """The backend can find this notebook's runs even if its waiting process is lost."""
     monkeypatch.setenv("SG_NOTEBOOK_PATH", "/workspace/analysis/analysis.py")
     submitted = []
     displayed = []
     run = _remote_run("7")
+    finish = run.wait.aio
 
     async def wait():
         """The run link must already be rendered while the workflow is running."""
         assert len(displayed) == 1
+        await finish()
 
     async def submit(task, **inputs):
         """Hand back the ordinary Flyte run handle."""
@@ -307,8 +296,7 @@ async def test_hosted_submission_is_labeled_and_linked_before_wait(monkeypatch):
     run.wait = SimpleNamespace(aio=wait)
     monkeypatch.setattr(flyte, "with_runcontext", runner)
     monkeypatch.setattr(mo.output, "append", displayed.append)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
-    assert await dispatch(where, add_one, x=6) == 7
+    assert await dispatch(cluster, add_one, x=6) == 7
     assert len(submitted) == 1
     assert submitted[0]["mode"] == "remote"
     assert submitted[0]["labels"].pop("stargazer-run")
@@ -335,19 +323,20 @@ def _labels_of_submission(monkeypatch):
 @pytest.mark.parametrize(
     "phase", [ActionPhase.RUNNING, ActionPhase.QUEUED, ActionPhase.SUCCEEDED]
 )
-async def test_redispatch_attaches_to_the_run_under_its_key(monkeypatch, phase):
+async def test_redispatch_attaches_to_the_run_under_its_key(
+    monkeypatch, cluster, phase
+):
     """Re-running a cell finds the run its inputs already started, whether it is
     still going or has finished, and returns its output without submitting."""
     labels = _labels_of_submission(monkeypatch)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
-    assert await dispatch(where, add_one, x=1) == 7
+    assert await dispatch(cluster, add_one, x=1) == 7
     key = labels[0]["stargazer-run"]
     labels.clear()
     prior = _remote_run("9")
     prior.phase = phase
     asked = _prior_runs(monkeypatch, prior)
 
-    assert await dispatch(where, add_one, x=1) == 9
+    assert await dispatch(cluster, add_one, x=1) == 9
     assert labels == []
     assert asked == [
         {
@@ -361,12 +350,11 @@ async def test_redispatch_attaches_to_the_run_under_its_key(monkeypatch, phase):
 @pytest.mark.parametrize(
     "phase", [ActionPhase.FAILED, ActionPhase.ABORTED, ActionPhase.TIMED_OUT]
 )
-async def test_redispatch_recovers_a_failed_run(monkeypatch, phase):
+async def test_redispatch_recovers_a_failed_run(monkeypatch, cluster, phase):
     """A run under the key that did not finish is recovered, reusing its succeeded
     actions, under the same key; nothing is submitted fresh."""
     labels = _labels_of_submission(monkeypatch)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
-    await dispatch(where, add_one, x=1)
+    await dispatch(cluster, add_one, x=1)
     key = labels[0]["stargazer-run"]
     labels.clear()
     failed = _remote_run("0")
@@ -387,18 +375,17 @@ async def test_redispatch_recovers_a_failed_run(monkeypatch, phase):
 
     monkeypatch.setattr(flyte, "with_runcontext", runner)
 
-    assert await dispatch(where, add_one, x=1) == 11
+    assert await dispatch(cluster, add_one, x=1) == 11
     assert recovered == [("failed-run", True)]
     assert labels == [{"stargazer-run": key}]
 
 
-async def test_run_key_follows_the_task_and_its_inputs(monkeypatch):
+async def test_run_key_follows_the_task_and_its_inputs(monkeypatch, cluster):
     """Same inputs, same key; other inputs, another."""
     labels = _labels_of_submission(monkeypatch)
-    where = mo.ui.radio(options=run_location().options, value="On the cluster")
-    await dispatch(where, add_one, x=1)
-    await dispatch(where, add_one, x=1)
-    await dispatch(where, add_one, x=2)
+    await dispatch(cluster, add_one, x=1)
+    await dispatch(cluster, add_one, x=1)
+    await dispatch(cluster, add_one, x=2)
     keys = [label["stargazer-run"] for label in labels]
     assert keys[0] == keys[1]
     assert keys[0] != keys[2]

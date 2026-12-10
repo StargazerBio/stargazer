@@ -4,8 +4,11 @@ import importlib
 import pkgutil
 import types
 
+import flyte
+
 import stargazer.tasks
 import stargazer.workflows
+from stargazer.assets import R1, Alignment
 from stargazer.registry import TaskRegistry
 
 
@@ -46,25 +49,26 @@ def test_discovery_finds_every_defined_workflow():
 
 
 def test_to_catalog_structure():
-    """to_catalog returns correct structure with types, params, outputs."""
+    """to_catalog describes a task's params (type, required) and outputs."""
+    env = flyte.TaskEnvironment(name="catalog_test")
+
+    @env.task
+    async def align(r1: R1, read_group: dict[str, str] | None = None) -> Alignment:
+        """Align one read file."""
+        raise NotImplementedError
+
     reg = TaskRegistry()
-    catalog = reg.to_catalog()
+    reg._tasks = {}
+    reg._register("align", align, category="task")
+    [entry] = reg.to_catalog()
 
-    bwa_mem_entry = next(e for e in catalog if e["name"] == "bwa_mem")
-    assert bwa_mem_entry["category"] == "task"
-    assert bwa_mem_entry["description"]  # non-empty
-
-    param_names = {p["name"] for p in bwa_mem_entry["params"]}
-    assert param_names == {"r1", "r2", "ref", "read_group"}
-
-    r1_param = next(p for p in bwa_mem_entry["params"] if p["name"] == "r1")
-    assert r1_param["required"] is True
-    assert "R1" in r1_param["type"]
-
-    rg_param = next(p for p in bwa_mem_entry["params"] if p["name"] == "read_group")
-    assert rg_param["required"] is False
-    assert rg_param["type"] == "dict[str, str] | NoneType"
-
-    assert len(bwa_mem_entry["outputs"]) == 1
-    assert bwa_mem_entry["outputs"][0]["name"] == "o0"
-    assert "Alignment" in bwa_mem_entry["outputs"][0]["type"]
+    assert (entry["name"], entry["category"]) == ("align", "task")
+    assert entry["description"] == "Align one read file."
+    assert [(p["name"], p["required"]) for p in entry["params"]] == [
+        ("r1", True),
+        ("read_group", False),
+    ]
+    assert "R1" in entry["params"][0]["type"]
+    assert entry["params"][1]["type"] == "dict[str, str] | NoneType"
+    assert [o["name"] for o in entry["outputs"]] == ["o0"]
+    assert "Alignment" in entry["outputs"][0]["type"]
