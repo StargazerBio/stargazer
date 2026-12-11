@@ -40,16 +40,16 @@ async def mark_duplicates(alignment: Alignment) -> Alignment:
         "gatk",
         "MarkDuplicates",
         "-I",
-        str(bam_path),
+        bam_path,
         "-O",
-        str(output_bam),
+        output_bam,
         "-M",
-        str(metrics_file),
+        metrics_file,
         "--CREATE_INDEX",
         "true",
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     marked_bam = await Alignment.store(
         output_bam,
@@ -60,14 +60,7 @@ async def mark_duplicates(alignment: Alignment) -> Alignment:
         tool="gatk_mark_duplicates",
         reference_cid=alignment.reference_cid,
         source_cid=alignment.cid,
-    )
-
-    # Picard names the index <name>.bai, not <name>.bam.bai.
-    bam_index = output_bam.with_suffix(".bai")
-    await AlignmentIndex.store(
-        bam_index,
-        sample_id=alignment.sample_id,
-        companion_of=marked_bam.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
 
     if metrics_file.exists():

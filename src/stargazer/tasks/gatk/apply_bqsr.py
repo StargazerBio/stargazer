@@ -32,7 +32,6 @@ async def apply_bqsr(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360037055712-ApplyBQSR
     """
-    # fetch() auto-downloads companions (.fai, .dict, .bai, etc.)
     bam_path = await alignment.fetch()
     ref_path = await ref.fetch()
     recal_path = await bqsr_report.fetch()
@@ -44,18 +43,18 @@ async def apply_bqsr(
         "gatk",
         "ApplyBQSR",
         "-R",
-        str(ref_path),
+        ref_path,
         "-I",
-        str(bam_path),
+        bam_path,
         "--bqsr-recal-file",
-        str(recal_path),
+        recal_path,
         "-O",
-        str(output_bam),
+        output_bam,
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    recal_bam = await Alignment.store(
+    return await Alignment.store(
         output_bam,
         sample_id=alignment.sample_id,
         sorted="coordinate",
@@ -64,14 +63,5 @@ async def apply_bqsr(
         tool="gatk_apply_bqsr",
         reference_cid=ref.cid,
         source_cid=alignment.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
-
-    # GATK indexes its BAM output by default, naming it <name>.bai.
-    bam_index = output_bam.with_suffix(".bai")
-    await AlignmentIndex.store(
-        bam_index,
-        sample_id=alignment.sample_id,
-        companion_of=recal_bam.cid,
-    )
-
-    return recal_bam

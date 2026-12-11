@@ -50,7 +50,7 @@ async def test_base_recalibrator_creates_report():
 @pytest.mark.asyncio
 async def test_base_recalibrator_rejects_empty_known_sites():
     """Test that base_recalibrator raises error for empty known_sites."""
-    with pytest.raises(ValueError, match="known_sites list cannot be empty"):
+    with pytest.raises(ValueError, match="known_sites cannot be empty"):
         await base_recalibrator(
             alignment=Alignment(sample_id="test"),
             ref=Reference(build="test"),

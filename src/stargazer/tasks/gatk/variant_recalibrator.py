@@ -54,7 +54,10 @@ async def variant_recalibrator(
     if mode not in ("SNP", "INDEL"):
         raise ValueError(f"mode must be 'SNP' or 'INDEL', got {mode!r}")
     if not resources:
-        raise ValueError(f"At least one resource VCF is required for mode={mode!r}")
+        raise ValueError(
+            f"resources cannot be empty for mode={mode!r}: fetch the training/truth "
+            "VCFs with the resource bundle (fetch_resource_bundle)"
+        )
 
     vcf_path = await vcf.fetch()
     ref_path = await ref.fetch()
@@ -71,15 +74,15 @@ async def variant_recalibrator(
         "gatk",
         "VariantRecalibrator",
         "-R",
-        str(ref_path),
+        ref_path,
         "-V",
-        str(vcf_path),
+        vcf_path,
         "-mode",
         mode,
         "-O",
-        str(output_recal),
+        output_recal,
         "--tranches-file",
-        str(output_tranches),
+        output_tranches,
     ]
 
     for r, r_path in zip(resources, resource_paths, strict=True):
@@ -91,14 +94,14 @@ async def variant_recalibrator(
         cmd.extend(
             [
                 f"--resource:{name},known={known},training={training},truth={truth},prior={prior}",
-                str(r_path),
+                r_path,
             ]
         )
 
     for ann in annotations:
         cmd.extend(["-an", ann])
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
     model = await VQSRModel.store(
         output_recal,

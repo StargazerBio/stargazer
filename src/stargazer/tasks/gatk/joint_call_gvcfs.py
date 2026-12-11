@@ -43,12 +43,14 @@ async def joint_call_gvcfs(
         https://gatk.broadinstitute.org/hc/en-us/articles/360035535932
     """
     if not gvcfs:
-        raise ValueError("At least one GVCF must be provided")
+        raise ValueError(
+            "gvcfs cannot be empty: pass the GVCFs haplotype_caller produced"
+        )
     for gvcf in gvcfs:
         if gvcf.variant_type != "gvcf":
             raise ValueError(
-                f"All inputs must be GVCFs, got variant_type={gvcf.variant_type!r}: "
-                f"sample_id={gvcf.sample_id}"
+                f"Inputs must be GVCFs from haplotype_caller, got "
+                f"variant_type={gvcf.variant_type!r} for sample_id={gvcf.sample_id}"
             )
 
     ref_path = await ref.fetch()
@@ -63,16 +65,18 @@ async def joint_call_gvcfs(
 
         sample_map = Path(tmpdir) / "sample_map.txt"
         with open(sample_map, "w") as f:
-            for gvcf, gvcf_path in zip(gvcfs, gvcf_paths, strict=True):
-                f.write(f"{gvcf.sample_id}\t{gvcf_path}\n")
+            f.writelines(
+                f"{gvcf.sample_id}\t{gvcf_path}\n"
+                for gvcf, gvcf_path in zip(gvcfs, gvcf_paths, strict=True)
+            )
 
         import_cmd = [
             "gatk",
             "GenomicsDBImport",
             "--genomicsdb-workspace-path",
-            str(workspace),
+            workspace,
             "--sample-name-map",
-            str(sample_map),
+            sample_map,
         ]
         for interval in intervals:
             import_cmd.extend(["-L", interval])
@@ -84,17 +88,17 @@ async def joint_call_gvcfs(
             "gatk",
             "GenotypeGVCFs",
             "-R",
-            str(ref_path),
+            ref_path,
             "-V",
             f"gendb://{workspace}",
             "-O",
-            str(output_vcf),
+            output_vcf,
         ]
 
         await run(genotype_cmd, cwd=tmpdir)
 
     source_samples = [g.sample_id for g in gvcfs]
-    vcf = await Variants.store(
+    return await Variants.store(
         output_vcf,
         sample_id=cohort_id,
         caller="joint_call_gvcfs",
@@ -102,10 +106,5 @@ async def joint_call_gvcfs(
         build=ref.build,
         source_samples=source_samples,
         source_cids=[g.cid for g in gvcfs],
+        companions={VariantsIndex: output_vcf.with_name(f"{output_vcf.name}.idx")},
     )
-
-    idx_path = output_dir / f"{output_vcf.name}.idx"
-    if idx_path.exists():
-        await VariantsIndex.store(idx_path, sample_id=cohort_id, companion_of=vcf.cid)
-
-    return vcf

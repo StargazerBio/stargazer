@@ -36,16 +36,16 @@ async def combine_gvcfs(
         https://gatk.broadinstitute.org/hc/en-us/articles/360037053272-CombineGVCFs
     """
     if not gvcfs:
-        raise ValueError("gvcfs list cannot be empty")
-
-    for i, gvcf in enumerate(gvcfs):
+        raise ValueError(
+            "gvcfs cannot be empty: pass the GVCFs haplotype_caller produced"
+        )
+    for gvcf in gvcfs:
         if gvcf.variant_type != "gvcf":
             raise ValueError(
-                f"combine_gvcfs requires GVCF files, but gvcfs[{i}] is not a GVCF. "
-                f"sample_id={gvcf.sample_id}"
+                f"Inputs must be GVCFs from haplotype_caller, got "
+                f"variant_type={gvcf.variant_type!r} for sample_id={gvcf.sample_id}"
             )
 
-    # fetch() auto-downloads companions (.fai, .dict for ref; .idx for each gvcf)
     ref_path = await ref.fetch()
 
     gvcf_paths: list[Path] = []
@@ -62,17 +62,17 @@ async def combine_gvcfs(
         "gatk",
         "CombineGVCFs",
         "-R",
-        str(ref_path),
+        ref_path,
         "-O",
-        str(output_gvcf),
+        output_gvcf,
     ]
 
     for gvcf_path in gvcf_paths:
-        cmd.extend(["-V", str(gvcf_path)])
+        cmd.extend(["-V", gvcf_path])
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    combined_vcf = await Variants.store(
+    return await Variants.store(
         output_gvcf,
         sample_id=cohort_id,
         caller="combine_gvcfs",
@@ -80,13 +80,5 @@ async def combine_gvcfs(
         build=ref.build,
         source_samples=sample_ids,
         source_cids=[g.cid for g in gvcfs],
+        companions={VariantsIndex: output_gvcf.with_name(f"{output_gvcf.name}.idx")},
     )
-
-    # GATK writes the GVCF's index alongside it without being asked.
-    idx_path = output_dir / f"{output_gvcf.name}.idx"
-    if idx_path.exists():
-        await VariantsIndex.store(
-            idx_path, sample_id=cohort_id, companion_of=combined_vcf.cid
-        )
-
-    return combined_vcf
