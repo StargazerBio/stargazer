@@ -44,12 +44,6 @@ repos:
         pass_filenames: false
         always_run: true
         verbose: true
-      - id: mcp-server-import
-        name: mcp server import check
-        entry: pixi run python -c "from stargazer.server import mcp"
-        language: system
-        pass_filenames: false
-        files: ^(src/stargazer/(server|registry|marshal)\.py|src/stargazer/assets/.*\.py|pyproject\.toml)$
       # A lock the image build would refuse: out of date with its manifest, or
       # written by a pixi other than the builder's.
       # Locks with the build's pixi version (cli/lock_envs.py).

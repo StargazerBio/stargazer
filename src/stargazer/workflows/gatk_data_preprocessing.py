@@ -21,7 +21,7 @@ from stargazer.tasks import (
     sort_sam,
 )
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.general.bwa_mem2 import BWA_MEM2_INDEX_EXTENSIONS
+from stargazer.tasks.general.aligner import BWA_MEM2_INDEX_EXTENSIONS
 
 
 @gatk_env.task

@@ -13,39 +13,21 @@
 # notebook's path is /workspace/<slug>/<file>. With none (a built-in notebook,
 # locally) nothing is mounted and the notebook is a plain file.
 #
-# Three things happen on startup:
+# On startup, in code order:
 #
-#   1. In the background, wait for the notebook's file to exist, which for a
-#      volume is the proxy mounting it (step 3), then link the agents'
-#      sessions into a volume notebook's folder, pin the
-#      header's Python to the image's own minor version when it pins none, so
-#      pixi's sandbox doesn't take conda-forge's newest and fail, and copy an
-#      old header's uv source for the SDK to where pixi reads it. Install the
-#      notebook's environment for marimo's terminal to work in. Then start marimo on
-#      127.0.0.1:8081 in pixi's sandbox mode (the notebook's PEP 723 header
-#      drives its environment, conda and PyPI packages both), watching the
-#      notebook's file in edit mode, in a volume notebook's folder (else in
-#      /workspace), so marimo's terminal and file explorer open there.
+#   1. In the background, wait for the notebook's file to exist (for a volume,
+#      the proxy mounting it), then seed the agents' AGENTS.md/CLAUDE.md,
+#      link their sessions into a volume notebook's folder, fix up the
+#      notebook's header (sg_notebook_header.py), install its environment for
+#      marimo's terminal, and start marimo on 127.0.0.1:8081 in pixi's sandbox
+#      mode, in the notebook's folder.
 #   2. In edit mode, start the `stargazer` MCP server on 127.0.0.1:8000, which
 #      the agents in marimo's terminal connect to through their user configs.
-#   3. Start the reverse proxy on 0.0.0.0:8080 (the public port). Its startup
+#   3. `exec` the reverse proxy on 0.0.0.0:8080 (the public port). Its startup
 #      mounts the notebook's volume, and in edit mode it commits changes to it
 #      on an interval.
 #
-# Pending edits are committed one last time before Knative idles the pod
-# by the proxy's FastAPI shutdown hook, which fires on SIGTERM. For that to
-# work the proxy (uvicorn) must be the process Flyte's `fserve` wrapper signals.
-# `fserve` is PID 1; it runs this script via `Popen(cmd, shell=True)` and on
-# SIGTERM forwards the signal to that ONE direct child only (it does not signal
-# the whole tree). So uvicorn must end up as `fserve`'s direct child:
-#   - The AppEnvironment args prepend `exec` (the dashboard's launch), so the
-#     `sh -c` wrapper `fserve` spawns replaces itself with this script instead
-#     of lingering as an intermediate shell. (Debian's /bin/sh does not always
-#     exec-collapse a bare `sh -c "script"`; the explicit `exec` guarantees it.)
-#   - This script then `exec`s uvicorn below, so uvicorn inherits that same
-#     direct-child slot and receives the forwarded SIGTERM, running the flush.
-# An intermediate shell anywhere in this chain swallows SIGTERM and the flush is
-# silently skipped — losing unsaved edits at scale-to-zero.
+# The final commit on SIGTERM: see the `exec uvicorn` line.
 set -euo pipefail
 
 MODE="$1"
@@ -91,8 +73,9 @@ start_marimo() {
     sleep 0.5
   done
 
-  # The broker mount resolves outside /workspace, hiding its parent AGENTS.md.
-  python -c 'import sys, sg_proxy; sg_proxy.seed_agent_context(sys.argv[1])' "${WORKDIR}"
+  # The broker mount resolves outside /workspace, hiding its parent AGENTS.md,
+  # so the agents' instructions are seeded in the notebook's own folder.
+  python /usr/local/lib/sg_notebook_header.py "${WORKDIR}" "${NOTEBOOK_PATH}"
 
   # Keep the image's default configuration before linking the agent homes.
   if [[ -n "${SG_NOTEBOOK_MANIFEST:-}" ]]; then
@@ -104,14 +87,6 @@ start_marimo() {
     ln -sfn "${WORKDIR}/.claude.json" "${HOME}/.claude.json"
   fi
 
-  # A header that doesn't pin Python gets conda-forge's newest in pixi's
-  # sandbox, which marimo's own packages may not have builds for, and the
-  # kernel never starts. A header saved before the pixi sandbox sources the
-  # SDK only in `[tool.uv.sources]`, which pixi doesn't read, so its kernel
-  # would install the SDK from PyPI. A failure here leaves the notebook as it is.
-  python -c "import sys, sg_proxy; sg_proxy.pin_python(sys.argv[1]); sg_proxy.use_image_sdk(sys.argv[1])" "${NOTEBOOK_PATH}" \
-    || echo "warning: could not check the notebook's header" >&2
-
   # The terminal, and every agent run from it, works in the notebook's own
   # environment, the kernel's: ~/.bashrc activates SG_NOTEBOOK_ENV as marimo
   # activates it for the kernel. pixi keeps a script's environment at one path
@@ -120,8 +95,7 @@ start_marimo() {
   # the runtime venv. A header that doesn't install leaves the terminal in the
   # image's environment, and marimo shows the error.
   local env
-  if env="$(pixi install --script "${NOTEBOOK_PATH}" 2>&1 | tee /dev/stderr \
-      | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" && [[ -n "${env}" ]]; then
+  if env="$(pixi-env.sh "${NOTEBOOK_PATH}")"; then
     export SG_NOTEBOOK_ENV="${env}"
   else
     echo "warning: the notebook's environment did not install; the terminal runs in the image's" >&2
@@ -149,6 +123,21 @@ if [[ "${MODE}" == "edit" ]]; then
   /opt/mcp/bin/stargazer --http &
 fi
 
+# Pending edits are committed one last time by the proxy's FastAPI shutdown hook
+# (`lifespan`) before Knative idles the pod, which fires on SIGTERM. For that to
+# work the proxy (uvicorn) must be the process Flyte's `fserve` wrapper signals.
+# `fserve` is PID 1; it runs this script via `Popen(cmd, shell=True)` and on
+# SIGTERM forwards the signal to that ONE direct child only (it does not signal
+# the whole tree). So uvicorn must end up as `fserve`'s direct child:
+#   - The AppEnvironment args prepend `exec` (the dashboard's launch), so the
+#     `sh -c` wrapper `fserve` spawns replaces itself with this script instead
+#     of lingering as an intermediate shell. (Debian's /bin/sh does not always
+#     exec-collapse a bare `sh -c "script"`; the explicit `exec` guarantees it.)
+#   - This script then `exec`s uvicorn below, so uvicorn inherits that same
+#     direct-child slot and receives the forwarded SIGTERM, running the flush.
+# An intermediate shell anywhere in this chain swallows SIGTERM and the flush is
+# silently skipped, losing unsaved edits at scale-to-zero.
+#
 # `--timeout-graceful-shutdown` is required for the shutdown flush to run, not
 # just a tuning knob. On SIGTERM uvicorn drains open connections and in-flight
 # background tasks BEFORE firing the FastAPI `lifespan` shutdown (the final commit

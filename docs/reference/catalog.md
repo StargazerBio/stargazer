@@ -9,11 +9,12 @@
 | `base_recalibrator` | Generate a Base Quality Score Recalibration report. | `alignment` (`Alignment`), `ref` (`Reference`), `known_sites` (`list[KnownSites]`) |
 | `bwa_index` | Create BWA index files for a reference genome using bwa index. | `ref` (`Reference`) |
 | `bwa_mem` | Align FASTQ reads to reference genome using BWA-MEM. | `ref` (`Reference`), `r1` (`R1`), `r2` (`R2 | NoneType`), `read_group` (`dict[str, str] | NoneType`) |
-| `bwa_mem2_index` | Create BWA-MEM2 index files for a reference genome. | `ref` (`Reference`) |
+| `bwa_mem2_index` | Create BWA-MEM2 index files for a reference genome using bwa-mem2 index. | `ref` (`Reference`) |
 | `bwa_mem2_mem` | Align FASTQ reads to reference genome using BWA-MEM2. | `ref` (`Reference`), `r1` (`R1`), `r2` (`R2 | NoneType`), `read_group` (`dict[str, str] | NoneType`) |
 | `cluster` | Assign cells to clusters using the Leiden algorithm. | `adata` (`AnnData`), `resolution` (`float`), `key_added` (`str`) |
 | `combine_gvcfs` | Combine multiple per-sample GVCFs into a single multi-sample GVCF. | `gvcfs` (`list[Variants]`), `ref` (`Reference`), `cohort_id` (`str`) |
 | `create_sequence_dictionary` | Create a sequence dictionary (.dict file) using GATK CreateSequenceDictionary. | `ref` (`Reference`) |
+| `extract_contigs` | Cut a reference down to whole contigs using samtools faidx. | `ref` (`Reference`), `contigs` (`list[str]`), `build` (`str`) |
 | `find_markers` | Identify marker genes for each cluster using differential expression. | `adata` (`AnnData`), `groupby` (`str`), `method` (`str`) |
 | `haplotype_caller` | Call germline variants in GVCF mode using GATK HaplotypeCaller. | `alignment` (`Alignment`), `ref` (`Reference`) |
 | `index_feature_file` | Index a VCF file using GATK IndexFeatureFile. | `known_sites` (`KnownSites`) |
@@ -26,6 +27,9 @@
 | `samtools_faidx` | Create a FASTA index (.fai file) using samtools faidx. | `ref` (`Reference`) |
 | `select_features` | Select highly variable genes for dimensionality reduction. | `adata` (`AnnData`), `n_top_genes` (`int`), `batch_key` (`str`) |
 | `sort_sam` | Sort a SAM/BAM file. | `alignment` (`Alignment`), `sort_order` (`str`) |
+| `subset_known_sites` | Keep the records of a known-sites VCF that fall in regions. | `known_sites` (`KnownSites`), `regions` (`list[str]`) |
+| `subset_reads` | Extract the read pairs that map to regions as paired FASTQs. | `alignment` (`Alignment`), `regions` (`list[str]`), `min_mapq` (`int`) |
+| `subset_variants` | Keep the records of a VCF that fall in regions using GATK SelectVariants. | `vcf` (`Variants`), `regions` (`list[str]`) |
 | `variant_recalibrator` | Build a VQSR recalibration model using GATK VariantRecalibrator. | `vcf` (`Variants`), `ref` (`Reference`), `resources` (`list[KnownSites]`), `mode` (`str`) |
 
 ## Workflows

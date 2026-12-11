@@ -31,7 +31,6 @@ async def haplotype_caller(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360037225632-HaplotypeCaller
     """
-    # fetch() auto-downloads companions (.fai, .dict, .bai)
     bam_path = await alignment.fetch()
     ref_path = await ref.fetch()
 
@@ -42,18 +41,18 @@ async def haplotype_caller(
         "gatk",
         "HaplotypeCaller",
         "-R",
-        str(ref_path),
+        ref_path,
         "-I",
-        str(bam_path),
+        bam_path,
         "-O",
-        str(output_gvcf),
+        output_gvcf,
         "--emit-ref-confidence",
         "GVCF",
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    gvcf = await Variants.store(
+    return await Variants.store(
         output_gvcf,
         sample_id=alignment.sample_id,
         caller="haplotype_caller",
@@ -61,13 +60,5 @@ async def haplotype_caller(
         build=ref.build,
         source_samples=[alignment.sample_id],
         source_cids=[alignment.cid],
+        companions={VariantsIndex: output_gvcf.with_name(f"{output_gvcf.name}.idx")},
     )
-
-    # GATK writes the GVCF's index alongside it without being asked.
-    idx_path = output_dir / f"{output_gvcf.name}.idx"
-    if idx_path.exists():
-        await VariantsIndex.store(
-            idx_path, sample_id=alignment.sample_id, companion_of=gvcf.cid
-        )
-
-    return gvcf

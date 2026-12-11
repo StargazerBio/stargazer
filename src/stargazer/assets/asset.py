@@ -229,7 +229,13 @@ class Asset:
         return local
 
     @classmethod
-    async def store(cls, path: Path, **fields: Any) -> Self:
+    async def store(
+        cls,
+        path: Path,
+        *,
+        companions: dict[type[Asset], Path] | None = None,
+        **fields: Any,
+    ) -> Self:
         """Store a local file as a new asset of this type and return it.
 
         `fields` are assigned as attributes first, so one the type doesn't
@@ -237,13 +243,34 @@ class Asset:
         stored File) set, once the file is uploaded and its index row has
         committed. Raises if either fails, `FileNotFoundError` when `path`
         isn't there.
+
+        `companions` maps companion asset types to local files. Each inherits
+        the parent's declared fields that its own type also declares, with
+        `companion_of` set to the stored parent's CID. Extras are not copied.
+        All named files must exist before storage starts. The files are stored
+        sequentially, without rollback if a later upload fails.
         """
         import stargazer.utils.storage as _storage
 
         asset = cls()
         for name, value in fields.items():
             setattr(asset, name, value)
+        pending = []
+        for companion_type, companion_path in (companions or {}).items():
+            if "companion_of" not in companion_type.declared_fields():
+                raise ValueError(f"{companion_type.__name__} has no companion_of field")
+            shared = {
+                name: getattr(asset, name)
+                for name in companion_type.declared_fields()
+                if name in cls.declared_fields() and name != "companion_of"
+            }
+            pending.append((companion_type, Path(companion_path), shared))
+        for file_path in [Path(path), *(item[1] for item in pending)]:
+            if not file_path.is_file():
+                raise FileNotFoundError(file_path)
         await _storage.get_client().upload(asset, Path(path))
+        for companion_type, companion_path, shared in pending:
+            await companion_type.store(companion_path, companion_of=asset.cid, **shared)
         logger.info(f"Stored {cls._asset_key or 'asset'} {asset.path.name} {asset.cid}")
         return asset
 

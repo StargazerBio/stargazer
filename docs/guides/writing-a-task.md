@@ -56,6 +56,16 @@ async def my_tool(ref: Reference, alignment: Alignment) -> MyOutput:
     )
 ```
 
+An extra key the asset type doesn't declare, such as a `lane`, goes in `keyvalues`; `assemble(lane="3")` then finds the output:
+
+```python
+    return await MyOutput.store(
+        output_path,
+        sample_id=alignment.sample_id,
+        keyvalues={"lane": "3"},
+    )
+```
+
 ## 3. Key Rules
 
 - **One task, one operation** — don't combine multiple tool calls unless there's a good reason, e.g. piping between tools where the intermediate would have little long-term value for re-analysis

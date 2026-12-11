@@ -30,12 +30,13 @@ async def add_one(x: int) -> int:
     return x + 1
 
 
-def _remote_run(stored):
+def _remote_run(stored, task_name="ui_test.add_one"):
     """A remote run handle whose one output is stored as the text `stored`.
 
     Outputs decode only into the types the caller asks for, as a real run's do.
     """
     run = fake_run(lambda types: {name: kind(stored) for name, kind in types.items()})
+    run.action = SimpleNamespace(task_name=task_name)
     run.url = "https://console/runs/existing"
     return run
 
@@ -242,6 +243,77 @@ async def test_attach_uses_native_run_lookup_without_submission(monkeypatch, clu
     monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
     assert await dispatch(cluster, add_one, run_name="existing-run") == 7
     assert looked_up == ["existing-run"]
+
+
+def test_run_location_is_fixed_to_the_cluster_when_a_run_name_is_given(monkeypatch):
+    """Attaching is remote only, so `--run-name` leaves no other choice."""
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "existing-run"})
+
+    where = run_location()
+
+    assert where.value == "remote"
+    assert list(where.options) == ["On the cluster"]
+
+
+def test_run_location_starts_on_this_machine_without_a_run_name(monkeypatch):
+    """Other CLI args leave the control as it is."""
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run": True})
+
+    where = run_location()
+
+    assert where.value == "local"
+    assert list(where.options) == ["On this machine", "On the cluster"]
+
+
+async def test_dispatch_attaches_to_the_run_name_from_the_cli_args(monkeypatch):
+    """With `--run-name`, dispatch attaches by that name and submits nothing."""
+    looked_up = []
+
+    async def lookup(name):
+        """Return the execution that already exists on the backend."""
+        looked_up.append(name)
+        return _remote_run("7")
+
+    def unexpected_submission(*args, **kwargs):
+        """Attachment must not start another execution."""
+        raise AssertionError("Attaching submitted another run")
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+    monkeypatch.setattr(flyte, "with_runcontext", unexpected_submission)
+
+    assert await dispatch(run_location(), add_one) == 7
+    assert looked_up == ["cli-run"]
+
+
+async def test_cli_run_name_ignores_the_notebooks_task_inputs(monkeypatch):
+    """A notebook passes its inputs on every dispatch; the attached run keeps its own."""
+
+    async def lookup(name):
+        """Return the execution that already exists on the backend."""
+        return _remote_run("7")
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+
+    assert await dispatch(run_location(), add_one, x=99) == 7
+
+
+async def test_cli_run_name_refuses_a_run_of_another_task(monkeypatch):
+    """A notebook dispatching several tasks can't get one run's outputs for another."""
+
+    async def lookup(name):
+        """Return a run of a different task."""
+        return _remote_run("7", task_name="ui_test.other_task")
+
+    monkeypatch.setattr(mo, "cli_args", lambda: {"run-name": "cli-run"})
+    monkeypatch.setattr(Run, "get", SimpleNamespace(aio=lookup))
+
+    with pytest.raises(ValueError) as error:
+        await dispatch(run_location(), add_one)
+    assert str(error.value) == (
+        "Run cli-run is a run of ui_test.other_task, not ui_test.add_one."
+    )
 
 
 async def test_attach_does_not_turn_a_lookup_failure_into_a_new_run(

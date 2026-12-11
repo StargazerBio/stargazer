@@ -28,7 +28,7 @@ Subclasses declare `_asset_key`, a unique string naming the kind, plus typed dat
 
 **Extra keys.** A typed asset can carry keyvalues its class doesn't declare, as strings in `keyvalues`: an `Alignment` tagged `lane=3` stays an `Alignment`, and `assemble(lane="3")` finds it. Extras ride along between tasks, into the index and back through `assemble()`. A key is either a declared field or an extra, never both.
 
-A task writes an extra through `store`'s `keyvalues` argument: `Alignment.store(path, sample_id=..., keyvalues={"lane": "3"})`, or `Asset.store(path, keyvalues={"asset": "data", "lane": "3"})` for a kind no class describes. Passing an undeclared name as a keyword (`lane="3"`) raises, so a typo never becomes a key. Neither needs the storage client.
+A task writes an extra through `store`'s `keyvalues` argument, on a typed class or on a bare `Asset` (which also names its kind with an `asset` key). Passing an undeclared name as a keyword raises, so a typo never becomes a key. See [Writing a Task](../guides/writing-a-task.md) for an example. Neither needs the storage client.
 
 **Serialization.** Values must match their declared types without coercion, including elements of typed lists. `str` fields pass through unchanged; everything else round-trips through JSON (`True` → `"true"`, `12` → `"12"`, a list → a JSON array).
 
@@ -41,7 +41,7 @@ A task writes an extra through `store`'s `keyvalues` argument: `Alignment.store(
 ### Core Methods
 
 - `fetch()` — downloads self, then every companion into the same directory; returns the local path
-- `store(path, **kwargs)` — a classmethod that builds the asset, sets the given attributes, stores the file, sets `cid` and `path`, and returns it
+- `store(path, companions=None, **kwargs)` — a classmethod that builds the asset, sets the given attributes, stores the file and explicitly named companions, sets `cid` and `path`, and returns it
 - `to_dict()` — the asset as a storage record (`cid`, `uri`, `name`, `keyvalues`), the shape `specialize()` reads
 - `declared_fields()` — the names of the fields a type declares
 
@@ -52,6 +52,8 @@ See the [Catalog](../reference/catalog.md#asset-types) for every registered asse
 Assets link in two ways, and they're the edges of the asset graph: `companion_of` (belongs beside) and `<asset>_cid` fields (made from).
 
 A companion is a file a tool expects beside another, such as an index or a sequence dictionary. It records its primary file's CID in `companion_of`, and `fetch()` downloads it into the same directory so tools find an index next to its file. `Reference(cid="bafk…").fetch()` also brings every `ReferenceIndex`, `SequenceDict` and `AlignerIndex` with `companion_of="bafk…"`; any asset with `companion_of` set is one. Where companions are looked for is in [Configuration](configuration.md#writing-and-reading).
+
+**Storing companions is part of `store()`.** Its optional `companions` mapping names each companion’s asset type and local path. Companions inherit the parent’s declared fields that their own types also declare, and link to the stored parent through `companion_of`; extra keyvalues are not copied. Every named file must exist before storage starts. Uploads run sequentially, and a later failure does not roll back files already stored.
 
 `companion_of` is the only link `fetch()` follows. Fields like `reference_cid` and `source_cid` are provenance: `assemble(reference_cid=…)` finds every alignment made against a reference, and `fetch()` leaves them behind.
 
@@ -68,5 +70,7 @@ For one type, `Type.find_all(**filters)` is `assemble()` narrowed to that type's
 ## Storage Layer
 
 `utils/storage.py` defines `StorageClient`, the one storage interface. Bytes go to the object store, metadata to the index (one row per CID), public data joins queries from Pinata when `PINATA_JWT` is set, and a local cache sits in front of downloads. The CID comes from `utils/cid.py`, which builds the same UnixFS DAG Pinata does, so identity never depends on where a file is stored. Locations and settings are in [Configuration](configuration.md).
+
+Two helpers sit beside it for public inputs. `utils/fetch.py` downloads a file over HTTP(S) into a directory: it streams to a temporary file, checks whatever the caller pinned (size, sha256, md5), and renames it into place, and a copy already there that verifies is reused without a request. With nothing pinned it reports the sha256 it computed, so the first fetch can be pinned afterwards; the result carries the path and the url, byte count and sha256 a manifest records. It also builds NCBI GEO supplementary-file URLs from GSM and GSE accessions. `utils/sampling.py` picks at most a given number of names by seeded hash rank, so the same set of names yields the same sample in any order.
 
 Tasks and notebooks reach storage through `Asset.fetch()`, `Asset.store()` and `assemble()`, and keys a type doesn't declare go in `store`'s `keyvalues` argument. `get_client()` is an escape hatch for what those can't do, a last resort and not a way to write metadata.

@@ -22,51 +22,41 @@ Design a feature as a ticket, and keep the architecture docs in sync with the co
 
 ## Tickets
 
-A feature's plan is the body of its ticket, `$MAIN/.claude/context/planning/<slug>.md` on the `planning` branch, and describes HOW to implement it. The frontmatter, lifecycle and committing conventions are in AGENTS.md → `planning/`.
+A feature's plan is the body of its ticket, `$MAIN/.claude/context/planning/<slug>.md` on the `planning` branch. The frontmatter, body, lifecycle, sequencing and committing rules are in AGENTS.md → `planning/`; follow them there.
 
-### Plan Structure
+### Ticket Structure
 
 ```markdown
 ---
-title: Feature name
+title: <slug>
 status: backlog
 priority: normal
 created: YYYY-MM-DD
 ---
 
-## Overview
-Brief description of what this feature accomplishes.
+What the change is and why, in a paragraph. A small ticket stops here.
 
-## Current State
-What exists today. What works, what doesn't.
+## Plan
 
-## Target State
-What the system looks like after implementation.
+### Piece 1: <name>
+- [ ] Step, naming the file and function it changes
+- [ ] Next step
 
-## Implementation Plan
+### Piece 2: <name>
+- [ ] ...
 
-### Phase 1: [Name]
-1. Step with specific file and function references
-2. Code snippets showing the change
-
-### Phase 2: [Name]
-...
-
-## File Changes
-| File | Changes |
-|------|---------|
-
-## Design Decisions
-Numbered list of decisions with rationale.
+Related: [[board]], [[other-ticket]], [[wiki-page]]
 ```
+
+`title` is the file's slug, also its branch's slug. Add `blocked_by` (a list of slugs) or `pr` only when the ticket needs them.
 
 ### Plan Guidelines
 
-- **Be Specific**: Reference exact files, functions, and line numbers
-- **Include Code**: Show before/after code snippets for clarity
-- **Phase Incrementally**: Each phase should be independently testable
+- **Be Specific**: Name the files and functions to change, not line numbers, which go stale
+- **Include Code**: Show before/after snippets where they clarify; tickets are the one place outside `src/` that holds code
+- **Piece Incrementally**: Each piece ships and tests on its own, ticked off as it lands
 - **Document Decisions**: Explain WHY, not just WHAT
-- **List File Changes**: Make scope explicit
+- **Keep the Scope Explicit**: List the files the change touches when it spans several
 
 ## Documentation
 
@@ -125,9 +115,6 @@ Every module in `src/` carries a `spec:` line at the bottom of its docstring poi
 **Update the doc** when the public contract changes: new fields, renamed parameters, altered behaviour, added/removed pipeline steps.
 
 **No update needed** for internal refactors, performance changes, or bug fixes that don't alter observable behaviour or interfaces.
-
-### Close a Ticket When:
-- Its PR has merged. Set `status: done` and add an `## Outcome` section: what shipped, how it was verified, what's left. The ticket stays where it is
 
 ## Research Process
 

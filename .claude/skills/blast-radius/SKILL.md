@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Find what a Stargazer change could break beyond its own diff, and prove the one fact it is safe because of by running real code. Use for "blast radius of X", "what could this break", or a small diff touching assets, keyvalues, marshalling, Flyte images, or the app tier that you don't fully trust.
+description: Find what a Stargazer change could break beyond its own diff, and prove the one fact it is safe because of by running real code. Use for "blast radius of X", "what could this break", or a small diff touching assets, keyvalues, marshalling, Flyte images, or modules the infra repo imports at its pinned commit, that you don't fully trust.
 ---
 
 # Blast radius
@@ -31,8 +31,9 @@ Step 4 is usually one small script in `scratch/` that imports the real module an
    - **Stored metadata.** `Asset.to_keyvalues()` / `from_keyvalues()` output lives in each user's asset index (a SQLite file locally, Postgres on the devbox, the user's own table on Aurora DSQL on Union) and in Pinata's public records. Renaming or retyping a field leaves old records unreadable or unqueryable. Check `query_files` against existing data, not just new data.
    - **Wire formats.** `marshal.py` shapes what MCP clients and the in-notebook assistant see. The registry in `registry.py` shapes what they can discover.
    - **Flyte images and environments.** A new import or CLI tool must exist in the `flyte.Image` of the env the task runs in (the header of its domain's `env.py`). Code bundles ship only `.py` files, and bundled code can shadow image-baked packages (see why the proxy is the top-level `sg_proxy` in `runtime/Dockerfile`).
+   - **The infra pin.** The `StargazerBio/infra` repo imports Stargazer modules at its pinned commit, so a rename or signature change in one it imports breaks infra without any test here noticing.
    - **Notebooks.** Notebooks import SDK functions by name, and `@app.function` exports are imported across notebooks. A rename breaks them without any test in `tests/tasks/` noticing.
-   - **Third-party behavior.** Read the installed library source in `.venv/`, not your memory of its API.
+   - **Third-party behavior.** Read the installed library source in `.pixi/envs/default/`, not your memory of its API.
 4. **Rate each risk honestly.** A realistic chance of happening and a real cost if it does. Keep confirmed risks. List checked-and-cleared ones separately. Cite real `file:line`. A search that finds nothing is still an answer. Never invent a caller or an API.
 5. **Prove the one fact.** Write the script or test, run it, and paste what happened.
 

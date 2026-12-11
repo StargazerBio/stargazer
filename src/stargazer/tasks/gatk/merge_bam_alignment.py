@@ -32,7 +32,6 @@ async def merge_bam_alignment(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360037226472-MergeBamAlignment-Picard
     """
-    # fetch() auto-downloads companions (.fai, .dict for ref)
     aligned_path = await aligned_bam.fetch()
     unmapped_path = await unmapped_bam.fetch()
     ref_path = await ref.fetch()
@@ -44,13 +43,13 @@ async def merge_bam_alignment(
         "gatk",
         "MergeBamAlignment",
         "-R",
-        str(ref_path),
+        ref_path,
         "-ALIGNED",
-        str(aligned_path),
+        aligned_path,
         "-UNMAPPED",
-        str(unmapped_path),
+        unmapped_path,
         "-O",
-        str(output_bam),
+        output_bam,
         "--SORT_ORDER",
         "coordinate",
         "--CREATE_INDEX",
@@ -67,9 +66,9 @@ async def merge_bam_alignment(
         "-1",
     ]
 
-    await run(cmd, cwd=str(output_dir))
+    await run(cmd, cwd=output_dir)
 
-    merged_bam = await Alignment.store(
+    return await Alignment.store(
         output_bam,
         sample_id=aligned_bam.sample_id,
         sorted="coordinate",
@@ -78,14 +77,5 @@ async def merge_bam_alignment(
         tool="gatk_merge_bam_alignment",
         reference_cid=ref.cid,
         source_cid=aligned_bam.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
-
-    # Picard names the index <name>.bai, not <name>.bam.bai.
-    bam_index = output_bam.with_suffix(".bai")
-    await AlignmentIndex.store(
-        bam_index,
-        sample_id=aligned_bam.sample_id,
-        companion_of=merged_bam.cid,
-    )
-
-    return merged_bam

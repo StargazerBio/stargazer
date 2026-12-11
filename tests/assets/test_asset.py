@@ -6,7 +6,7 @@ import pytest
 from conftest import FakePublicTier
 
 from stargazer.assets import specialize
-from stargazer.assets.alignment import Alignment
+from stargazer.assets.alignment import Alignment, AlignmentIndex
 from stargazer.assets.asset import Asset
 from stargazer.assets.reads import R1
 from stargazer.assets.reference import Reference, ReferenceIndex
@@ -210,3 +210,40 @@ async def test_store_names_a_missing_file(tmp_path):
     """Storing a file that isn't there raises `FileNotFoundError` naming it."""
     with pytest.raises(FileNotFoundError, match="absent.fa"):
         await Reference.store(tmp_path / "absent.fa", build="T")
+
+
+class TestStoreCompanions:
+    """Store an output and its explicitly named companion files together."""
+
+    async def test_store_links_index_and_fetches_it_beside_parent(self, tmp_path):
+        """The index inherits shared fields and follows the parent on fetch."""
+        bam = tmp_path / "sample.bam"
+        bai = tmp_path / "sample.bai"
+        bam.write_bytes(b"alignment bytes")
+        bai.write_bytes(b"index bytes")
+        stored = await Alignment.store(
+            bam,
+            sample_id="S1",
+            keyvalues={"lane": "3"},
+            companions={AlignmentIndex: bai},
+        )
+        index = await AlignmentIndex.find(companion_of=stored.cid)
+        assert index.sample_id == "S1"
+        assert index.keyvalues == {}
+        assert index.cid == compute_cid(bai)
+        assert stored.cid == compute_cid(bam)
+        fetched = await stored.fetch()
+        assert fetched.read_bytes() == b"alignment bytes"
+        assert fetched.with_suffix(".bai").read_bytes() == b"index bytes"
+
+    async def test_missing_companion_fails_before_storing_parent(self, tmp_path):
+        """An expected index must exist; it is never silently skipped."""
+        bam = tmp_path / "missing-index.bam"
+        bam.write_bytes(b"alignment")
+        with pytest.raises(FileNotFoundError):
+            await Alignment.store(
+                bam,
+                sample_id="missing",
+                companions={AlignmentIndex: tmp_path / "missing.bai"},
+            )
+        assert await Alignment.find_all(sample_id="missing") == []

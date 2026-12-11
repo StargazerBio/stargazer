@@ -267,6 +267,9 @@ class PinataClient:
     """Async client for Pinata API v3, on Pinata's public network (`NETWORK`).
 
     Uploads (plain or TUS), keyvalue queries, metadata updates and deletes.
+    Supply your own Pinata credentials with `jwt=` or `PINATA_JWT`.
+    Direct writes use that key's permissions; hosted writes go through
+    `PublisherClient` instead.
     A pure remote transport: caching and gateway downloads are the storage
     client's job (`stargazer.utils.storage`).
 
@@ -357,7 +360,7 @@ class PinataClient:
         """Upload a local file to IPFS via Pinata as `component`. Sets component.cid.
 
         Files up to ``TUS_THRESHOLD_BYTES`` go via the plain multipart POST;
-        larger files use the resumable TUS endpoint (chunked, no resume yet).
+        larger files use the resumable TUS endpoint.
 
         Args:
             component: Asset whose keyvalues describe the file
@@ -370,34 +373,21 @@ class PinataClient:
         """
         path = Path(path)
         kv = _stamp_owner(component.to_keyvalues())
-        if path.stat().st_size > TUS_THRESHOLD_BYTES:
-            await self._upload_tus(component, path, kv)
-        else:
-            _check_new_file(kv)
-            await self._upload_plain(component, path, kv)
-
-    async def _upload_plain(
-        self, component: Asset, path: Path, kv: dict[str, str]
-    ) -> None:
-        """Plain multipart POST upload (≤ TUS_THRESHOLD_BYTES)."""
-        component.cid = await _post_file(
-            f"{self.UPLOAD_BASE}/files",
-            self._headers(),
-            path,
-            {"name": path.name, "network": NETWORK, "keyvalues": json.dumps(kv)},
-        )
-
-    async def _upload_tus(
-        self, component: Asset, path: Path, kv: dict[str, str]
-    ) -> None:
-        """Resumable TUS upload for large files (chunked, no resume yet)."""
         _check_new_file(kv)
-        component.cid = await _upload_resumable(
-            f"{self.UPLOAD_BASE}/files",
-            self._headers(),
-            path,
-            _tus_metadata(path.name, kv),
-        )
+        if path.stat().st_size > TUS_THRESHOLD_BYTES:
+            component.cid = await _upload_resumable(
+                f"{self.UPLOAD_BASE}/files",
+                self._headers(),
+                path,
+                _tus_metadata(path.name, kv),
+            )
+        else:
+            component.cid = await _post_file(
+                f"{self.UPLOAD_BASE}/files",
+                self._headers(),
+                path,
+                {"name": path.name, "network": NETWORK, "keyvalues": json.dumps(kv)},
+            )
 
     async def sign_upload(
         self,

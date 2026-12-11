@@ -30,10 +30,8 @@ async def index_feature_file(known_sites: KnownSites) -> KnownSitesIndex:
 
     if not idx_path.exists():
         await run(
-            ["gatk", "IndexFeatureFile", "-I", str(vcf_path)],
-            cwd=str(output_dir),
+            ["gatk", "IndexFeatureFile", "-I", vcf_path],
+            cwd=output_dir,
         )
 
-    index = await KnownSitesIndex.store(idx_path, companion_of=known_sites.cid)
-
-    return index
+    return await KnownSitesIndex.store(idx_path, companion_of=known_sites.cid)

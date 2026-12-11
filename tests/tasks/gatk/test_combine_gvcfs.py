@@ -63,7 +63,7 @@ async def test_combine_gvcfs_rejects_vcf_input():
         variant_type="vcf",
         caller="haplotypecaller",
     )
-    with pytest.raises(ValueError, match="requires GVCF files"):
+    with pytest.raises(ValueError, match="Inputs must be GVCFs from haplotype_caller"):
         await combine_gvcfs(
             gvcfs=[vcf],
             ref=Reference(build="test"),

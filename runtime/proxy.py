@@ -76,11 +76,8 @@ timer can start.
 
 Reserved paths the proxy handles itself instead of forwarding:
 
-- `GET /__sg__/dashboard` — 302 to the owner's dashboard
-  (`STARGAZER_ADMIN_URL`), so notebooks can link back with a stable relative
-  path.
 - `GET /__sg__/ready` — 200 once local marimo answers, 503 while it's still
-  cold-starting.
+  cold-starting. The off-Union drive scripts in `stargazer-flyte` poll it.
 
 While marimo is still starting, a browser request gets a small self-refreshing
 "Starting your notebook…" page instead of an error.
@@ -101,9 +98,7 @@ spec: [docs/architecture/runtime.md](../docs/architecture/runtime.md)
 import asyncio
 import json
 import os
-import sys
 import time
-import tomllib
 from contextlib import asynccontextmanager, suppress
 from functools import cache
 from pathlib import Path
@@ -115,7 +110,7 @@ import jwt
 import obstore
 import websockets
 from fastapi import FastAPI, Request, Response, WebSocket
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from obstore.exceptions import PreconditionError
 from starlette.background import BackgroundTask
 from starlette.websockets import WebSocketDisconnect
@@ -149,25 +144,9 @@ _SOCKETS_INJECTION = (Path(__file__).parent / "sockets.html").read_bytes()
 _SESSION_INJECTION = (Path(__file__).parent / "session.html").read_bytes()
 
 # Spliced into every page once the manifest has refused a write, so a user who
-# is still typing sees that it no longer saves. A fixed fragment: the proxy
-# fills nothing into it.
-_REFUSED_BANNER = (
-    b'<div style="position:fixed;bottom:0;left:0;right:0;z-index:2147483647;'
-    b"padding:8px 16px;background:#b3261e;color:#fff;font:14px system-ui,sans-serif;"
-    b'text-align:center">This notebook was changed or deleted from somewhere else. '
-    b"Changes made here no longer save to it: copy what you need, then reopen "
-    b"the notebook.</div>"
-)
-
-
-_STARTING_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
-<title>Starting your notebook…</title>
-<style>body{font-family:system-ui,sans-serif;background:#0b0b14;color:#ddd;
-display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-</style></head>
-<body><p>Starting your notebook… this page refreshes on its own.</p></body></html>
-"""
+# is still typing sees that it no longer saves.
+_REFUSED_BANNER = (Path(__file__).parent / "refused.html").read_bytes()
+_STARTING_PAGE = (Path(__file__).parent / "starting.html").read_text()
 
 # One shared client with keep-alive to the loopback marimo server, reused for
 # every proxied request and readiness probe. Lazily created (import must stay
@@ -219,108 +198,6 @@ def _init_storage() -> None:
     _storage_ready = True
 
 
-def _script_header(lines: list[str]) -> tuple[int, int, dict] | None:
-    """Find a notebook's PEP 723 header: its opening and closing line indexes
-    and its parsed TOML, or None when it has none, it's unclosed or it doesn't
-    parse.
-    """
-    start = next(
-        (i for i, line in enumerate(lines) if line.rstrip("\r\n") == "# /// script"),
-        None,
-    )
-    if start is None:
-        return None
-    end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].rstrip("\r\n") == "# ///"),
-        None,
-    )
-    if end is None:
-        return None
-    content = "".join(
-        line[2:] if line.startswith("# ") else line.removeprefix("#")
-        for line in lines[start + 1 : end]
-    )
-    try:
-        return start, end, tomllib.loads(content)
-    except tomllib.TOMLDecodeError:
-        return None
-
-
-def _add_to_table(
-    lines: list[str], start: int, end: int, table: str, entry: str
-) -> None:
-    """Put `entry` first in the header's `[table]`, adding the table before the
-    header's close when it has none.
-    """
-    found = next(
-        (i for i in range(start + 1, end) if lines[i].rstrip("\r\n") == f"# [{table}]"),
-        None,
-    )
-    if found is not None:
-        lines.insert(found + 1, entry)
-    else:
-        lines[end:end] = ["#\n", f"# [{table}]\n", entry]
-
-
-def pin_python(notebook: str | Path) -> None:
-    """Pin a notebook header's Python to the image's own minor version.
-
-    pixi's sandbox takes conda-forge's newest Python for a header that doesn't
-    pin one, which marimo's own packages may not support yet, so the kernel
-    never starts. The launch script runs this before marimo. Headers written
-    before the pixi sandbox and notebooks from elsewhere have no pin.
-    """
-    path = Path(notebook)
-    if not path.exists():
-        return
-    text = path.read_text(encoding="utf-8", newline="")
-    lines = text.splitlines(keepends=True)
-    pin = f'# python = "{sys.version_info.major}.{sys.version_info.minor}.*"\n'
-    if not any(line.rstrip("\r\n") == "# /// script" for line in lines):
-        path.write_text(
-            "# /// script\n# [tool.pixi.dependencies]\n" + pin + "# ///\n" + text,
-            encoding="utf-8",
-            newline="",
-        )
-        return
-    found = _script_header(lines)
-    if found is None:
-        return
-    start, end, parsed = found
-    if "python" in parsed.get("tool", {}).get("pixi", {}).get("dependencies", {}):
-        return
-    _add_to_table(lines, start, end, "tool.pixi.dependencies", pin)
-    path.write_text("".join(lines), encoding="utf-8", newline="")
-
-
-def use_image_sdk(notebook: str | Path) -> None:
-    """Copy a header's `[tool.uv.sources]` path for `stargazer-bio` to
-    `[tool.pixi.pypi-dependencies]`.
-
-    Headers saved before the pixi sandbox point `stargazer-bio` at the image's
-    SDK in `[tool.uv.sources]`, which pixi doesn't read, so such a notebook's
-    kernel would install the SDK from PyPI instead. The launch script runs this
-    before marimo.
-    """
-    path = Path(notebook)
-    if not path.exists():
-        return
-    lines = path.read_text(encoding="utf-8", newline="").splitlines(keepends=True)
-    found = _script_header(lines)
-    if found is None:
-        return
-    start, end, parsed = found
-    tool = parsed.get("tool", {})
-    source = tool.get("uv", {}).get("sources", {}).get("stargazer-bio")
-    if not isinstance(source, dict) or not isinstance(source.get("path"), str):
-        return
-    if "stargazer-bio" in tool.get("pixi", {}).get("pypi-dependencies", {}):
-        return
-    entry = f"# stargazer-bio = {{ path = {json.dumps(source['path'])} }}\n"
-    _add_to_table(lines, start, end, "tool.pixi.pypi-dependencies", entry)
-    path.write_text("".join(lines), encoding="utf-8", newline="")
-
-
 # ---------------------------------------------------------------------------
 # The notebook's volume
 # ---------------------------------------------------------------------------
@@ -344,24 +221,6 @@ def _manifest_target(uri: str):
     fs = flyte.storage.get_underlying_filesystem(path=uri)
     bucket, key = fs._split_path(uri)
     return fs._construct_store(bucket), key
-
-
-def seed_agent_context(
-    folder: str | Path, *, source: Path = Path("/workspace/AGENTS.md")
-) -> None:
-    """Put default instructions in the agents' actual working directory.
-
-    Broker mounts are symlinks outside /workspace, so walking cwd's parents
-    misses the image's AGENTS.md. Seed after mounting, preserving every
-    existing file or link. Claude's explicit import uses the same instructions.
-    """
-    defaults = {"AGENTS.md": source.read_text(), "CLAUDE.md": "@AGENTS.md\n"}
-    for name, content in defaults.items():
-        with (
-            suppress(FileExistsError),
-            (Path(folder) / name).open("x", encoding="utf-8") as file,
-        ):
-            file.write(content)
 
 
 def _volume_stamp(folder: Path) -> dict[str, tuple[int, int]]:
@@ -631,13 +490,9 @@ async def lifespan(_: FastAPI):
     end (`_NotebookVolume._claim`), and the last save lets go of it.
 
     Nothing in the pod outlives it but the volume's versions, so a change not
-    committed before the pod idles is lost. With the
-    interval at 0 there's no loop, and this last pass is the only save. Flyte's
-    `fserve` wrapper is PID 1 and forwards the Knative SIGTERM to its one direct child;
-    the launch script's `exec` chain (args prepend `exec`, then the script
-    `exec`s uvicorn) makes uvicorn that direct child, so it receives SIGTERM
-    and runs this hook. See runtime/launch-notebook.sh — an intermediate shell
-    anywhere in that chain would swallow the signal and skip it.
+    committed before the pod idles is lost. With the interval at 0 there's no
+    loop, and this last pass is the only save. SIGTERM reaches this hook through
+    the launch script's `exec` chain, explained at its `exec uvicorn` line.
     """
     global _notebook
     _notebook = await _open_notebook()
@@ -744,17 +599,6 @@ asgi_app.add_middleware(_TokenGate)
 # Reserved /__sg__/* endpoints (handled locally, NOT forwarded to marimo).
 # Declared before the catch-all proxy routes so FastAPI matches them first.
 # ---------------------------------------------------------------------------
-
-
-@asgi_app.get("/__sg__/dashboard")
-async def dashboard_redirect() -> Response:
-    """Redirect back to the owner's dashboard (`STARGAZER_ADMIN_URL`).
-
-    The dashboard and the notebook live on different hosts, so a notebook can't just
-    link to `/`. It reveals nothing.
-    """
-    target = os.environ.get("STARGAZER_ADMIN_URL") or "/"
-    return RedirectResponse(target, status_code=302)
 
 
 @asgi_app.get("/__sg__/ready")
@@ -942,6 +786,19 @@ _HOP_BY_HOP = {
 }
 
 
+def _response_headers(
+    resp: httpx.Response, *, drop: frozenset[str] = frozenset()
+) -> dict[str, str]:
+    """The upstream response's headers minus the hop-by-hop ones and `drop`."""
+    skipped = _HOP_BY_HOP | drop
+    return {k: v for k, v in resp.headers.items() if k.lower() not in skipped}
+
+
+# Dropped when the body is rebuffered: `aread()` decodes any content-encoding,
+# and the injection changes the size, so Starlette recomputes both.
+_REBUILT = frozenset({"content-encoding", "content-length"})
+
+
 @asgi_app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
@@ -993,10 +850,7 @@ async def http_proxy(request: Request, path: str) -> Response:
         if _notebook is not None and _notebook.refused:
             injection += _REFUSED_BANNER
         content = content.replace(b"</body>", injection + b"</body>", 1)
-        forbidden = _HOP_BY_HOP | {"content-encoding", "content-length"}
-        out_headers = {
-            k: v for k, v in resp.headers.items() if k.lower() not in forbidden
-        }
+        out_headers = _response_headers(resp, drop=_REBUILT)
         return Response(
             content=content, status_code=resp.status_code, headers=out_headers
         )
@@ -1011,10 +865,7 @@ async def http_proxy(request: Request, path: str) -> Response:
     ):
         content = await resp.aread()
         await resp.aclose()
-        forbidden = _HOP_BY_HOP | {"content-encoding", "content-length"}
-        out_headers = {
-            k: v for k, v in resp.headers.items() if k.lower() not in forbidden
-        }
+        out_headers = _response_headers(resp, drop=_REBUILT)
         try:
             stale = json.loads(content) == {"error": "Invalid server token"}
         except ValueError:
@@ -1025,7 +876,7 @@ async def http_proxy(request: Request, path: str) -> Response:
 
     # Non-HTML: stream the raw (still-encoded) bytes through, keeping
     # content-length/content-encoding — the byte count is unchanged.
-    async def _relay():
+    async def _body():
         """Relay upstream bytes; a pre-buffered response (e.g. a canned test
         transport) has no live stream left, so fall back to its content."""
         if resp.is_stream_consumed:
@@ -1034,11 +885,9 @@ async def http_proxy(request: Request, path: str) -> Response:
         async for chunk in resp.aiter_raw():
             yield chunk
 
-    out_headers = {
-        k: v for k, v in resp.headers.items() if k.lower() not in _HOP_BY_HOP
-    }
+    out_headers = _response_headers(resp)
     return StreamingResponse(
-        _relay(),
+        _body(),
         status_code=resp.status_code,
         headers=out_headers,
         background=BackgroundTask(resp.aclose),

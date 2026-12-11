@@ -31,6 +31,7 @@ All defaults are set in `config.py`. Importing the SDK preserves the host applic
 | `STARGAZER_PUBLISHER_URL` | The service that signs public uploads; without it, publishing uploads with `PINATA_JWT` | unset |
 | `PINATA_GATEWAY` | IPFS gateway for public downloads | The project's dedicated gateway |
 | `STARGAZER_API_KEY_SECRET` | The Flyte secret holding the project's API key (needed on a cluster with a login, such as Union) | unset |
+| `AWS_CONFIG_FILE` | The AWS config a bucket store reads a named `AWS_PROFILE` from (Flyte's storage ignores the profile without it) | `~/.aws/config` when `AWS_PROFILE` is set and that file exists |
 
 A hosted project's settings carry the store, index, owner, publisher and key secret's name to every task pod, so an environment passes no variables. `STARGAZER_ENV_VARS` forwards the submitter's explicitly-set ones for a cluster whose projects don't (the devbox), and the domain environments pass it for that reason. A cluster task whose store or index is still the local default raises on first use of the storage client instead of storing on the pod's disk.
 
@@ -66,6 +67,8 @@ Shared data — bundles, reference genomes — lives on Pinata's public network,
 
 **On a hosted tenant, writing to the public tier goes through the publisher** (`STARGAZER_PUBLISHER_URL`). The one key that can write lives only there, outside any project a user runs code in. A pod asks it for a signed upload URL per file, signing the request with its own AWS role, which is the user's, and uploads the bytes to that URL itself; the publisher never sees them. A signed URL takes one upload, expires within minutes, and binds the file's name and keyvalues, with `_owner` stamped by the publisher as the calling user, whatever the upload sends. So a user's code can publish only as its own owner, and can't edit or delete anyone's public files. Locally and on the devbox, with no `STARGAZER_PUBLISHER_URL`, a full key in `PINATA_JWT` uploads directly.
 
+**The SDK supports direct Pinata CRUD with your own credentials.** `PinataClient` accepts a JWT explicitly or through `PINATA_JWT` and provides uploads, queries, record lookup, metadata updates and deletion on the public network. It also supports signing upload URLs and sending uploads in chunks. Direct operations use the supplied key’s permissions; new files and metadata patches carry `_owner`. Hosted applications use `PublisherClient` for writes so the service can enforce ownership while keeping its write key outside user pods.
+
 ```mermaid
 flowchart LR
     pod[Task or notebook pod] -- "query, with the read key" --> P[(Pinata public network)]
@@ -91,7 +94,7 @@ A new public file holds at most 9 keyvalues (`_owner` included), each at most 25
 
 **Flyte builds the task images** the first time a run needs them, tagged by content hash, with the builder the Flyte config picks: Union's on a hosted project, Docker locally. From a checkout the stargazer package on top is the checkout's source; an installed `stargazer-bio`, a notebook's kernel among them, puts its own version on top from PyPI, from the header and lock it ships with. Releases publish no task images. Task images are `linux/amd64` only, the architecture Union runs. A run on the notebook's own machine uses none of them ([Notebooks → Execution Context](notebook.md#execution-context)). The `stargazer` image is published for `amd64` and `arm64`; joint calling works only in the `amd64` variant. Build commands are in [Contributing → Building Images](../guides/contributing.md#building-images).
 
-**One rule covers every task's image: an SDK task's builds from its domain's `env.py` header, and a notebook's own task's from the notebook's header** (`notebook_image()` in `images.py`), the template's and the tutorials' included. A notebook's image is the header less its pod-only SDK path, then the SDK on top: a checkout's source, or the installed version from PyPI. The header lists marimo, which the pod needs to import the notebook and find its task. Every lock an image installs, `pixi.lock` included, is written by the pixi version Flyte's image builder runs, since that pixi refuses a newer one's lock.
+**One rule covers every task's image: an SDK task's builds from its domain's `env.py` header, and a notebook's own task's from the notebook's header** (`notebook_image()` in `images.py`), the template's and the tutorials' included. How a notebook's image is built from its header is in [Where Your Code Runs](../guides/where-your-code-runs.md#on-the-cluster). Every lock an image installs, `pixi.lock` included, is written by the pixi version Flyte's image builder runs, since that pixi refuses a newer one's lock.
 
 To add a tool a task wraps, or a package its body imports, add it to the header of its environment's `env.py`, then relock. A tool notebooks should reach directly goes in the bioconda line of `runtime/Dockerfile`. See [Writing a Task](../guides/writing-a-task.md).
 
