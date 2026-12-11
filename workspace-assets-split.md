@@ -1,6 +1,6 @@
 ---
 title: workspace-assets-split
-status: review
+status: done
 priority: high
 created: 2026-12-09
 pr: 89
@@ -69,5 +69,9 @@ On the tenant, as the test account, with the branch's dashboard deployed
 4. The Assets section lists no notebook under any filter.
 5. The Workspace's community browser lists Featured, and Add to workspace
    makes a tile.
+
+## Outcome
+
+Merged as infra#89 (ed9f825): tutorials are seeded once into a new workspace as ordinary notebooks, the community browser lives in the Workspace, and the explorer lists only data (Mine and Public). Verified on the tenant as the test account: the four tutorials seeded, one launched in Edit, a deleted one stayed gone, and no notebook appeared in the explorer; the unit tier passed apart from the devbox test fixed by infra#90. Left: Add to workspace creating a tile wasn't driven (the test account already holds every community notebook) and is covered by unit tests only.
 
 Related: [[board]], [[tutorials-in-workspace]], [[drop-notebook-asset]], [[retire-public-notebooks]], [[community-explorer-listing]], [[dashboard-respects-holder]], [[workspace-slug-shadows-shipped]].

@@ -1,6 +1,6 @@
 ---
 title: scrublet-memory
-status: review
+status: done
 pr: 224
 priority: normal
 created: 2026-12-08
@@ -65,5 +65,9 @@ Side finding: scanpy 1.12.4 with pynndescent 0.8.0 fails in `neighbors` (`'csr_a
 - **Peak memory:** run `qc_filter`'s body in the `stargazer-scrna` image with `docker run --platform linux/amd64 --memory 6g`, one container per sample, and read `/sys/fs/cgroup/memory.peak` at the end. Passes: under ~3.4 GiB per sample (`main`: ~4.5 GiB for s1d1).
 - **Results:** count `predicted_doublet` from a spy around `sc.pp.scrublet`, and `n_obs` from the output. Passes: s1d1 232 doublets and 6,288 cells; s1d3 6 doublets and 7,157 cells.
 - **Union:** `flyte.run(mode="remote")` of `qc_filter` on each sample from the branch's checkout, as the test account in `u-pryce`/`development`. Passes: SUCCEEDED, with the same `n_obs` as the container runs. Then list `get run --in-phase running` and confirm none of yours is left.
+
+## Outcome
+
+Merged as #224 (b14bd3d): `qc_filter` runs Scrublet with `mean_center=False`, which moves s1d1's calls from 207 to 232 doublets (6,307 to 6,288 cells kept) and leaves s1d3 unchanged. Verified by cgroup peaks in the `stargazer-scrna` image (s1d1 about 3.3 GiB against 4.5 GiB on `main`) and by `qc_filter` SUCCEEDED on both samples on the tenant with the same cell counts. Left: a whole-pipeline "On this machine" run in a real hosted pod, which also carries the workspace's staging volume, the terminal and the agents, hasn't been driven.
 
 Related: [[board]], [[scrna-clustering]], [[scrna-notebook-hosted-deps]]
