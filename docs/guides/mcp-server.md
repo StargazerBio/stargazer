@@ -4,7 +4,7 @@ The MCP server gives any MCP client Stargazer's storage, its bundles and every t
 
 ## Connecting a Client
 
-Any MCP host that supports stdio or streamable HTTP transport works (see [CLI Interface](../architecture/cli.md) for the supported-client matrix). The server needs the `mcp` extra:
+Any MCP host that supports stdio or streamable HTTP transport works. Claude Code and OpenCode run `stargazer` over stdio (a project's `.mcp.json` for Claude Code, the local MCP server config for OpenCode); remote clients and terminal agents use streamable HTTP. The server needs the `mcp` extra:
 
 ```bash
 pip install "stargazer-bio[mcp]"
