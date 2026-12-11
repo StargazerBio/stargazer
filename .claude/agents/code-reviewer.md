@@ -52,7 +52,7 @@ class TypeName(Asset):
 
     # Inherited from Asset:
     # cid: str = ""           — content identifier (IPFS CID, computed locally)
-    # path: File | None = None — the stored file (flyte.io.File), set by update()
+    # path: File | None = None — the stored file (flyte.io.File), set by store()
     # to_keyvalues() → dict[str, str]  — serialize fields for storage
     # from_keyvalues(cls, kv) → Self    — reconstruct from storage
     # to_dict() → dict                  — full dict representation
@@ -81,7 +81,7 @@ from typing import TYPE_CHECKING   # No TYPE_CHECKING blocks
 # ALWAYS USE:
 import flyte
 from stargazer.tasks.<domain>.env import <env>   # the domain's TaskEnvironment
-from stargazer.utils import _run
+from stargazer.utils import run
 from stargazer.assets import <AssetTypes>
 ```
 
@@ -92,7 +92,7 @@ from stargazer.assets import <AssetTypes>
 @<env>.task
 async def task_name(...) -> ...:
     await input.fetch()           # Fetch before accessing paths
-    await _run(cmd, cwd=...)      # Async subprocess
+    await run(cmd, cwd=...)       # Async subprocess
     return output
 ```
 
@@ -173,7 +173,7 @@ async def task_name(input: InputType) -> OutputType:
         raise FileNotFoundError(f"Failed to fetch asset for sample {input.sample_id}")
 
     # Run tool
-    stdout, stderr = await _run(cmd, cwd=str(working_dir))
+    stdout, stderr = await run(cmd, cwd=str(working_dir))
 
     # Verify outputs
     if not output_path.exists():
@@ -194,7 +194,6 @@ async def task_name(input: InputType) -> OutputType:
 - [ ] Args documentation with constraints
 - [ ] Returns documentation with file descriptions
 - [ ] Reference URL to tool documentation
-- [ ] Example inputs in the docstring
 
 **Missing documentation patterns to catch:**
 - Docstring that just repeats the function name
@@ -219,7 +218,6 @@ An optional step whose inputs may be absent validates them before it runs, and r
 - [ ] Hard-coded paths that can't be overridden
 - [ ] Functions doing too much (can't unit test)
 - [ ] Missing validation that tests would catch
-- [ ] No example inputs in docstrings
 
 ### 8. Notebook Violations
 
@@ -323,7 +321,7 @@ Clarifying questions about design decisions.
 ### Critical Issues
 
 1. **Output returned without being stored** (`<file>:<line>`)
-   The task builds its output asset but never calls `update()`, so it has
+   The task builds its output asset but never calls `store()`, so it has
    no CID or stored file and nothing downstream can fetch it. Breaks on any
    run: the next task's `fetch()` raises.
 
