@@ -5,7 +5,7 @@ from conftest import GENERAL_FIXTURES_DIR
 
 import stargazer.workflows.gatk_data_preprocessing as wf
 from stargazer.assets import AlignerIndex, Reference, ReferenceIndex, SequenceDict
-from stargazer.tasks.general.bwa_mem2 import BWA_MEM2_INDEX_EXTENSIONS
+from stargazer.tasks.general.aligner import BWA_MEM2_INDEX_EXTENSIONS
 
 
 @pytest.fixture

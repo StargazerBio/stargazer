@@ -4,13 +4,13 @@
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-import asyncio
-import shlex
-
 from stargazer.assets import R1, R2, AlignerIndex, Alignment, Reference
-from stargazer.config import logger
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.utils import run, temp_dir
+from stargazer.tasks.general.aligner import (
+    BWA_INDEX_EXTENSIONS,
+    align_reads,
+    index_reference,
+)
 
 
 @gatk_env.task
@@ -30,29 +30,7 @@ async def bwa_index(ref: Reference) -> list[AlignerIndex]:
     Reference:
         https://bio-bwa.sourceforge.net/bwa.shtml
     """
-    ref_path = await ref.fetch()
-
-    index_extensions = [".amb", ".ann", ".bwt", ".pac", ".sa"]
-    output_dir = temp_dir()
-    base_name = ref_path.name
-
-    prefix = output_dir / base_name
-    cmd = ["bwa", "index", "-p", str(prefix), str(ref_path)]
-    await run(cmd, cwd=str(output_dir))
-
-    indices = []
-    for ext in index_extensions:
-        index_path = output_dir / f"{base_name}{ext}"
-        indices.append(
-            await AlignerIndex.store(
-                index_path,
-                aligner="bwa",
-                build=ref.build,
-                companion_of=ref.cid,
-            )
-        )
-
-    return indices
+    return await index_reference("bwa", BWA_INDEX_EXTENSIONS, ref)
 
 
 @gatk_env.task
@@ -80,66 +58,4 @@ async def bwa_mem(
     Reference:
         https://bio-bwa.sourceforge.net/bwa.shtml
     """
-    # fetch() downloads ref + companions (aligner indices, .fai, .dict)
-    ref_path = await ref.fetch()
-    r1_path = await r1.fetch()
-    r2_path = await r2.fetch() if r2 else None
-    sample_id = r1.sample_id
-
-    if read_group:
-        rg = {"ID": sample_id, "SM": sample_id}
-        rg.update(read_group)
-        rg_parts = [f"{k}:{v}" for k, v in rg.items()]
-        rg_string = r"@RG\t" + r"\t".join(rg_parts)
-    else:
-        rg_string = rf"@RG\tID:{sample_id}\tSM:{sample_id}\tLB:lib\tPL:ILLUMINA"
-
-    output_dir = temp_dir()
-    output_bam = output_dir / f"{sample_id}_aligned.bam"
-
-    cmd = [
-        "bwa",
-        "mem",
-        "-R",
-        rg_string,
-        "-t",
-        "4",
-        str(ref_path),
-    ]
-
-    if r2_path:
-        cmd.extend([str(r1_path), str(r2_path)])
-    else:
-        cmd.append(str(r1_path))
-
-    bwa_cmd = " ".join(shlex.quote(str(c)) for c in cmd)
-    samtools_cmd = f"samtools view -bS -o {output_bam} -"
-    full_cmd = f"{bwa_cmd} | {samtools_cmd}"
-
-    logger.info(f"Running: {full_cmd}")
-    proc = await asyncio.create_subprocess_shell(
-        full_cmd,
-        cwd=str(output_dir),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await proc.communicate()
-
-    if proc.returncode != 0:
-        stderr_text = stderr.decode() if stderr else ""
-        stdout_text = stdout.decode() if stdout else ""
-        raise RuntimeError(
-            f"BWA-MEM failed with return code {proc.returncode}.\n"
-            f"stdout: {stdout_text}\nstderr: {stderr_text}"
-        )
-
-    bam = await Alignment.store(
-        output_bam,
-        sample_id=sample_id,
-        duplicates_marked=False,
-        bqsr_applied=False,
-        reference_cid=ref.cid,
-        source_cid=r1.cid,
-    )
-
-    return bam
+    return await align_reads("bwa", ref, r1, r2, read_group)

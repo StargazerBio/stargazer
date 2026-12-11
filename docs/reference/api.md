@@ -63,6 +63,7 @@
 ::: stargazer.tasks.gatk.select_variants
 ::: stargazer.tasks.gatk.sort_sam
 ::: stargazer.tasks.gatk.variant_recalibrator
+::: stargazer.tasks.general.aligner
 ::: stargazer.tasks.general.bwa
 ::: stargazer.tasks.general.bwa_mem2
 ::: stargazer.tasks.general.samtools
