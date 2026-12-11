@@ -1,10 +1,12 @@
 """
 ### Pinata API v3 client for IPFS file storage.
 
-Async, authenticated access to Pinata's public network:
+Provides async interface for authenticated Pinata operations:
 - Uploading files with keyvalue metadata
 - Querying files by keyvalue pairs
-- Uploading through signed URLs, which need no key
+- Updating metadata and deleting files
+- Resumable (TUS) uploads, chunk by chunk, for a caller relaying a file
+- Signed upload URLs: minted with the full key, used with none
 
 Stargazer uses Pinata's public network only: shared data lives there,
 readable by everyone and attributed by `_owner`. Every public write needs an
@@ -12,9 +14,9 @@ readable by everyone and attributed by `_owner`. Every public write needs an
 user's own store (`stargazer.utils.storage`), never on Pinata's private
 network. `_owner` records who made a record and decides which public
 companions a fetch takes. Writes need the full key, which only the
-publisher service holds on a hosted tenant: it signs each upload, bound to
-the owner it stamps, and pods read with a read key and upload through the
-signed URL (`upload_signed`).
+publisher service holds on a hosted tenant: pods read with a read key and
+upload through signed URLs (`sign_upload`, `upload_signed`), bound to the
+owner the service stamps.
 
 spec: [docs/architecture/configuration.md](../architecture/configuration.md)
 """
@@ -22,6 +24,7 @@ spec: [docs/architecture/configuration.md](../architecture/configuration.md)
 import base64
 import json
 import os
+import time
 from pathlib import Path
 
 import aiofiles
@@ -147,6 +150,11 @@ def _check_new_file(kv: dict[str, str]) -> None:
     _check_owner(kv)
 
 
+# How long a signed upload URL stays valid. A signed URL takes one upload,
+# and the upload starts as soon as the pod has the URL.
+SIGNED_URL_SECONDS = 300
+
+
 async def _post_file(url: str, headers: dict, path: Path, fields: dict) -> str:
     """Upload ``path`` as a multipart POST with ``fields``; return its CID."""
     async with aiohttp.ClientSession() as session:
@@ -222,7 +230,7 @@ async def upload_signed(url: str, path: Path) -> str:
     the same URL.
 
     Args:
-        url: A signed upload URL (signed by the publisher service)
+        url: A signed upload URL (``PinataClient.sign_upload``)
         path: The local file to upload
     """
     path = Path(path)
@@ -258,14 +266,19 @@ async def tus_patch_signed(location: str, offset: int, chunk: bytes) -> str | No
 class PinataClient:
     """Async client for Pinata API v3, on Pinata's public network (`NETWORK`).
 
-    Uploads and keyvalue queries. A pure remote transport: caching and
-    gateway downloads are the storage client's job (`stargazer.utils.storage`).
+    Uploads (plain or TUS), keyvalue queries, metadata updates and deletes.
+    Supply your own Pinata credentials with `jwt=` or `PINATA_JWT`.
+    Direct writes use that key's permissions; hosted writes go through
+    `PublisherClient` instead.
+    A pure remote transport: caching and gateway downloads are the storage
+    client's job (`stargazer.utils.storage`).
 
     Usage:
         client = PinataClient()
         comp = Asset(keyvalues={"asset": "alignment", "sample_id": "NA12878"})
         await client.upload(comp, Path("data.bam"))  # sets comp.cid
         files = await client.query({"asset": "alignment", "sample_id": "NA12878"})
+        await client.delete(comp)
     """
 
     API_BASE = "https://api.pinata.cloud/v3"
@@ -303,6 +316,46 @@ class PinataClient:
             response.raise_for_status()
             return (await response.json()).get("data", {}).get("files", [])
 
+    async def tus_create(
+        self, filename: str, keyvalues: dict[str, str], length: int
+    ) -> str:
+        """Start a resumable TUS upload of ``length`` bytes on the public network.
+
+        Args:
+            filename: Name the uploaded file will carry
+            keyvalues: The file's metadata, `_owner` included (checked here,
+                not stamped)
+            length: The whole file's size in bytes
+
+        Returns:
+            The upload's URL, which each chunk is sent to (``tus_patch``)
+
+        Raises:
+            ValueError: when ``keyvalues`` has no ``_owner``, more than
+                ``MAX_KEYVALUES`` keys or one longer than
+                ``MAX_KEYVALUE_CHARS``, before any request is made
+        """
+        _check_new_file(keyvalues)
+        return await _tus_create(
+            f"{self.UPLOAD_BASE}/files",
+            self._headers(),
+            _tus_metadata(filename, keyvalues),
+            length,
+        )
+
+    async def tus_patch(self, location: str, offset: int, chunk: bytes) -> str | None:
+        """Send one chunk of a TUS upload, at most ``TUS_CHUNK_BYTES``.
+
+        Args:
+            location: The upload's URL, from ``tus_create``
+            offset: Where in the file ``chunk`` starts
+            chunk: The bytes
+
+        Returns:
+            The file's CID once the chunk completing it lands, else None
+        """
+        return await _tus_patch(location, self._headers(), offset, chunk)
+
     async def upload(self, component: Asset, path: Path) -> None:
         """Upload a local file to IPFS via Pinata as `component`. Sets component.cid.
 
@@ -335,6 +388,43 @@ class PinataClient:
                 path,
                 {"name": path.name, "network": NETWORK, "keyvalues": json.dumps(kv)},
             )
+
+    async def sign_upload(
+        self,
+        filename: str,
+        keyvalues: dict[str, str],
+        expires: int = SIGNED_URL_SECONDS,
+    ) -> str:
+        """A signed URL that uploads one public file, bound to its name and keyvalues.
+
+        Whoever holds the URL can upload one file through it within
+        ``expires`` seconds, with no key, and the file lands with exactly
+        these keyvalues on the public network, whatever the upload sends
+        (measured). Takes the full key, so pods never call it: the
+        publisher signs the same request (infra's ``publisher/handler.py``),
+        and pods upload (``upload_signed``).
+
+        Raises:
+            ValueError: when ``keyvalues`` has no ``_owner``, too many keys or
+                one too long, before any request is made
+        """
+        _check_new_file(keyvalues)
+        async with (
+            aiohttp.ClientSession() as session,
+            session.post(
+                f"{self.UPLOAD_BASE}/files/sign",
+                headers=self._headers(),
+                json={
+                    "date": int(time.time()),
+                    "expires": expires,
+                    "filename": filename,
+                    "keyvalues": keyvalues,
+                    "network": NETWORK,
+                },
+            ) as response,
+        ):
+            response.raise_for_status()
+            return (await response.json())["data"]
 
     async def query(self, keyvalues: dict[str, str]) -> list[dict]:
         """Query the public network's files by keyvalue metadata.
@@ -382,3 +472,59 @@ class PinataClient:
         async with aiohttp.ClientSession() as session:
             owned = [f for f in await self._files(session, cid) if _owned(f)]
         return _record(owned[0]) if owned else None
+
+    async def delete(self, component: Asset) -> None:
+        """Delete a file from Pinata by querying for its internal ID first.
+
+        Args:
+            component: Asset with cid set
+        """
+        async with aiohttp.ClientSession() as session:
+            files = await self._files(session, component.cid)
+            if not files:
+                return
+            async with session.delete(
+                f"{self.API_BASE}/files/{NETWORK}/{files[0]['id']}",
+                headers=self._headers(),
+            ) as response:
+                response.raise_for_status()
+
+    async def update_metadata(self, cid: str, keyvalues: dict[str, str]) -> dict:
+        """Merge keyvalues onto an existing file's metadata (Pinata PUT).
+
+        Pinata's update is a **merge/upsert** (verified empirically): the
+        supplied keys are added or overwritten, keys omitted from the patch
+        are preserved — there is no key *removal*. The file bytes and CID are
+        untouched (the CID is content-addressed; keyvalues live in the
+        account index, not the file), so existing ``*_cid`` provenance edges
+        pointing at this record stay valid. Pinata keys updates off the
+        file's id, so the id is looked up by CID first.
+
+        Args:
+            cid: Content identifier of the file to update
+            keyvalues: Metadata patch to merge (partial — only these keys
+                change), ``_owner`` included: the caller names the owner
+
+        Returns:
+            The updated record: ``{cid, name, keyvalues, network}``
+
+        Raises:
+            ValueError: when the patch has no ``_owner`` or a key or value
+                longer than ``MAX_KEYVALUE_CHARS``, before any request is
+                made, or when no public file exists for ``cid``
+        """
+        kv = dict(keyvalues)
+        _check_keyvalue_lengths(kv)
+        _check_owner(kv)
+        async with aiohttp.ClientSession() as session:
+            files = await self._files(session, cid)
+            if not files:
+                raise ValueError(f"No public file for cid {cid}")
+            async with session.put(
+                f"{self.API_BASE}/files/{NETWORK}/{files[0]['id']}",
+                headers=self._headers(),
+                json={"keyvalues": kv},
+            ) as response:
+                response.raise_for_status()
+                data = (await response.json()).get("data", {})
+        return _record({"cid": cid, "keyvalues": kv, **data})

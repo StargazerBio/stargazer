@@ -9,7 +9,6 @@ import os
 
 import pytest
 
-from pinata.helpers import delete
 from stargazer.assets.asset import Asset
 from stargazer.utils.cid import compute_cid
 from stargazer.utils.pinata import TUS_THRESHOLD_BYTES, PinataClient
@@ -44,4 +43,4 @@ async def test_pinata_assigns_the_same_cid(size, tmp_path):
     try:
         assert uploaded.cid == expected
     finally:
-        await delete(client, uploaded.cid)
+        await client.delete(Asset(cid=uploaded.cid))

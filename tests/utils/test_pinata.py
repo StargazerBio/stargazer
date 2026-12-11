@@ -67,6 +67,12 @@ async def test_upload_refuses_a_long_value_before_sending(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_update_metadata_refuses_a_long_value_before_sending():
+    with pytest.raises(ValueError, match="at most 250 characters"):
+        await PinataClient(jwt="unused").update_metadata("bafy", {"note": "n" * 251})
+
+
+@pytest.mark.asyncio
 async def test_upload_refuses_a_file_with_no_owner_before_sending(tmp_path):
     path = tmp_path / "x.txt"
     path.write_text("x")
@@ -110,6 +116,18 @@ async def test_a_signed_tus_upload_sends_no_key_and_only_the_filename():
     )
     assert patches == [("PATCH", "0", b"abc"), ("PATCH", "3", b"def")]
     assert (first, last) == (None, "bafydone")
+
+
+@pytest.mark.asyncio
+async def test_update_metadata_refuses_a_patch_with_no_owner_before_sending():
+    with pytest.raises(ValueError, match="no `_owner`"):
+        await PinataClient(jwt="unused").update_metadata("bafy", {"note": "n"})
+
+
+@pytest.mark.asyncio
+async def test_tus_create_refuses_keyvalues_with_no_owner_before_sending():
+    with pytest.raises(ValueError, match="no `_owner`"):
+        await PinataClient(jwt="unused").tus_create("x.txt", {"asset": "x"}, 1)
 
 
 @pytest.mark.asyncio
