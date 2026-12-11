@@ -67,6 +67,8 @@ Shared data — bundles, reference genomes — lives on Pinata's public network,
 
 **On a hosted tenant, writing to the public tier goes through the publisher** (`STARGAZER_PUBLISHER_URL`). The one key that can write lives only there, outside any project a user runs code in. A pod asks it for a signed upload URL per file, signing the request with its own AWS role, which is the user's, and uploads the bytes to that URL itself; the publisher never sees them. A signed URL takes one upload, expires within minutes, and binds the file's name and keyvalues, with `_owner` stamped by the publisher as the calling user, whatever the upload sends. So a user's code can publish only as its own owner, and can't edit or delete anyone's public files. Locally and on the devbox, with no `STARGAZER_PUBLISHER_URL`, a full key in `PINATA_JWT` uploads directly.
 
+**The SDK supports direct Pinata CRUD with your own credentials.** `PinataClient` accepts a JWT explicitly or through `PINATA_JWT` and provides uploads, queries, record lookup, metadata updates and deletion on the public network. It also supports signing upload URLs and sending uploads in chunks. Direct operations use the supplied key’s permissions; new files and metadata patches carry `_owner`. Hosted applications use `PublisherClient` for writes so the service can enforce ownership while keeping its write key outside user pods.
+
 ```mermaid
 flowchart LR
     pod[Task or notebook pod] -- "query, with the read key" --> P[(Pinata public network)]
