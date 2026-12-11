@@ -2,7 +2,6 @@
 Tests for BWA tasks.
 """
 
-import gzip
 import subprocess
 from pathlib import Path
 
@@ -11,23 +10,7 @@ from conftest import GENERAL_FIXTURES_DIR
 
 from stargazer.assets import R1, R2, AlignerIndex, Alignment, Reference, assemble
 from stargazer.tasks.general.bwa import bwa_index, bwa_mem
-
-
-def primary_reads(bam: Path) -> int:
-    """Count the BAM's records, leaving out secondary and supplementary alignments."""
-    out = subprocess.run(
-        ["samtools", "view", "-c", "-F", "0x900", str(bam)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return int(out.stdout)
-
-
-def fastq_reads(fastq: Path) -> int:
-    """Count the reads in a gzipped FASTQ."""
-    with gzip.open(fastq, "rt") as f:
-        return sum(1 for _ in f) // 4
+from tasks.general.counts import fastq_reads, primary_reads
 
 
 def header_lines(bam: Path) -> list[str]:
@@ -41,7 +24,6 @@ def header_lines(bam: Path) -> list[str]:
     return out.stdout.splitlines()
 
 
-@pytest.mark.asyncio
 async def test_bwa_index():
     """Test bwa index creates all index files (.amb, .ann, .bwt, .pac, .sa)."""
     ref = Reference(path=GENERAL_FIXTURES_DIR / "GRCh38_TP53.fa", build="GRCh38")
@@ -64,7 +46,6 @@ async def test_bwa_index():
         assert (await idx.fetch()).exists()
 
 
-@pytest.mark.asyncio
 async def test_bwa_index_missing_file():
     """Test that bwa_index raises error when reference file is missing."""
     ref = Reference(path=Path("/nonexistent/path/ref.fasta"), build="GRCh38")

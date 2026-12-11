@@ -90,7 +90,6 @@ from stargazer.assets import {InputType}, {OutputType}
 from stargazer.tasks.{domain}.{tool} import {task_name}
 
 
-@pytest.mark.asyncio
 async def test_{task_name}_stores_its_output():
     """{task_name} stores a {OutputType} linked to its input."""
     input_asset = {InputType}(path=GENERAL_FIXTURES_DIR / "{fixture_file}", sample_id="S1")
@@ -102,7 +101,6 @@ async def test_{task_name}_stores_its_output():
     assert (await result.fetch()).exists()
 
 
-@pytest.mark.asyncio
 async def test_{task_name}_missing_input_fails():
     """A missing input file fails loudly."""
     with pytest.raises((FileNotFoundError, RuntimeError)):
@@ -114,7 +112,7 @@ A task test calls the task directly and awaits it, which runs the function in th
 - **Inputs come from fixture files.** An asset built with a local `path` and no CID is used in place by `fetch()`, so the fixture never has to be stored first. The fixture directories are `GENERAL_FIXTURES_DIR`, `GATK_FIXTURES_DIR` and `SCRNA_FIXTURES_DIR` in `conftest.py`.
 - **Outputs go through real storage.** `store()` stores them in the test's own empty store and index, so a test can `fetch()` them back, or `assemble()` for them.
 - **Stored inputs are stored by the test.** An input that has to be a stored record, with a real CID and companions that come along on `fetch()`, is stored with `store()` in the test's own store first, as `tests/assets/test_asset.py`'s `TestFetch` does.
-- **`asyncio_mode = "auto"`** is set in `pyproject.toml`; the `@pytest.mark.asyncio` marker is optional.
+- **`asyncio_mode = "auto"`** is set in `pyproject.toml`, so an async test needs no marker.
 
 Task tests run in the task's image:
 

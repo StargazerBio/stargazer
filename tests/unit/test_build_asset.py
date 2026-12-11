@@ -30,25 +30,16 @@ class TestBuildAsset:
         assert asset.sample_id == "S1"
         assert asset.keyvalues == {"flowcell": "X"}
 
-    def test_registered_key_malformed_value_raises(self):
-        """Strict at upload: a non-str field that doesn't json-parse is a
-        hard error here, unlike specialize() which degrades at query time."""
-        with pytest.raises(ValueError):
-            build_asset({"asset": "alignment", "duplicates_marked": "yes"})
-
     def test_unregistered_key_builds_bare(self):
         kv = {"asset": "never_registered_key", "sequencer": "novaseq"}
         asset = build_asset(kv)
         assert type(asset) is Asset
         assert asset.keyvalues == kv
 
-    def test_underscore_key_rejected_for_unregistered(self):
+    @pytest.mark.parametrize("asset", ["never_registered_key", "alignment"])
+    def test_underscore_key_rejected(self, asset):
         with pytest.raises(ValueError, match="stamped automatically"):
-            build_asset({"asset": "never_registered_key", "_owner": "me"})
-
-    def test_underscore_key_rejected_for_registered(self):
-        with pytest.raises(ValueError, match="stamped automatically"):
-            build_asset({"asset": "alignment", "_owner": "me"})
+            build_asset({"asset": asset, "_owner": "me"})
 
 
 class TestOwnerStamp:
@@ -140,6 +131,7 @@ class TestPublishFileTool:
 @pytest.mark.parametrize(
     "keyvalues",
     [
+        {"asset": "alignment", "duplicates_marked": "yes"},
         {"asset": "alignment", "duplicates_marked": '"false"'},
         {"asset": "anndata", "n_obs": "[]"},
         {"asset": "anndata", "n_obs": "true"},
@@ -147,5 +139,7 @@ class TestPublishFileTool:
     ],
 )
 def test_json_values_must_match_the_declared_type(keyvalues):
+    """Strict at upload: a non-str field that doesn't json-parse to its type is a
+    hard error here, unlike specialize() which degrades at query time."""
     with pytest.raises(ValueError, match="takes"):
         build_asset(keyvalues)

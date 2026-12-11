@@ -146,7 +146,6 @@ class TestIndexContract:
         assert await index.get("bafyA") is None
 
 
-@pytest.mark.asyncio
 async def test_read_during_a_held_write(index, tmp_path):
     """A query while another connection holds an exclusive write lock returns committed rows without waiting."""
     await index.upsert(_record("bafyA", asset="alignment"))

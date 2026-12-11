@@ -47,7 +47,6 @@ def read_fastq(path: Path) -> dict[str, str]:
     return dict(sorted(reads.items()))
 
 
-@pytest.mark.asyncio
 async def test_samtools_faidx():
     """Test samtools faidx creates .fai index file."""
     ref = Reference(path=GENERAL_FIXTURES_DIR / "GRCh38_TP53.fa", build="GRCh38")
@@ -62,7 +61,6 @@ async def test_samtools_faidx():
     assert result.path.name.endswith(".fai")
 
 
-@pytest.mark.asyncio
 async def test_samtools_faidx_missing_file():
     """Test that samtools_faidx raises error when reference file is missing."""
     ref = Reference(path=Path("/nonexistent/path/ref.fasta"), build="GRCh38")
@@ -71,7 +69,6 @@ async def test_samtools_faidx_missing_file():
         await samtools_faidx(ref)
 
 
-@pytest.mark.asyncio
 async def test_extract_contigs_keeps_only_the_named_contig():
     """extract_contigs writes one whole contig, unchanged, under the new build."""
     ref = Reference(path=REGION_REF, build="toy")
@@ -86,7 +83,6 @@ async def test_extract_contigs_keeps_only_the_named_contig():
     assert extracted["ctgB"] == read_fasta(REGION_REF)["ctgB"]
 
 
-@pytest.mark.asyncio
 async def test_extract_contigs_follows_the_requested_order():
     """Contigs come out in the order asked for, not the reference's."""
     ref = Reference(path=REGION_REF, build="toy")
@@ -96,7 +92,6 @@ async def test_extract_contigs_follows_the_requested_order():
     assert list(read_fasta(await result.fetch())) == ["ctgB", "ctgA"]
 
 
-@pytest.mark.asyncio
 async def test_extract_contigs_names_the_missing_contigs():
     """A contig the reference lacks fails, naming every one that is missing."""
     ref = Reference(path=REGION_REF, build="toy")
@@ -105,7 +100,6 @@ async def test_extract_contigs_names_the_missing_contigs():
         await extract_contigs(ref, ["ctgA", "ctgY", "ctgZ"], "toy_bad")
 
 
-@pytest.mark.asyncio
 async def test_extract_contigs_without_an_index_names_samtools_faidx(tmp_path):
     """A reference with no .fai fails, naming the task that makes it."""
     fasta = tmp_path / "region_ref.fa"
@@ -120,7 +114,6 @@ def region_alignment() -> Alignment:
     return Alignment(path=REGION_BAM, sample_id="S1", sorted="coordinate")
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_keeps_pairs_that_map_in_the_region():
     """Only pairs with both mates passing MAPQ in the contig come out, paired by name."""
     r1, r2 = await subset_reads(region_alignment(), ["ctgA"])
@@ -136,7 +129,6 @@ async def test_subset_reads_keeps_pairs_that_map_in_the_region():
     assert reads_2["A1"] == ref[249:299].translate(COMPLEMENT)[::-1]
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_wires_mates_and_sample():
     """R1 and R2 point at each other, both in the store, under the alignment's sample."""
     r1, r2 = await subset_reads(region_alignment(), ["ctgB"])
@@ -150,7 +142,6 @@ async def test_subset_reads_wires_mates_and_sample():
     assert list(read_fastq(await r1.fetch())) == ["B1", "B2", "B3"]
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_over_several_regions_keeps_cross_contig_pairs():
     """A pair split across two contigs is kept once both contigs are asked for."""
     r1, r2 = await subset_reads(region_alignment(), ["ctgA", "ctgB"])
@@ -160,7 +151,6 @@ async def test_subset_reads_over_several_regions_keeps_cross_contig_pairs():
     assert sorted(read_fastq(await r2.fetch())) == expected
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_min_mapq_zero_keeps_low_quality_pairs():
     """Lowering min_mapq lets the pairs the default drops through."""
     r1, _ = await subset_reads(region_alignment(), ["ctgA"], min_mapq=0)
@@ -175,7 +165,6 @@ async def test_subset_reads_min_mapq_zero_keeps_low_quality_pairs():
     ]
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_drops_pairs_with_a_mate_outside_the_region():
     """A1's mates sit at 100 and 250, A2's at 200 and 350, A3's at 300 and 450."""
     r1, _ = await subset_reads(region_alignment(), ["ctgA:90-420"])
@@ -185,7 +174,6 @@ async def test_subset_reads_drops_pairs_with_a_mate_outside_the_region():
     assert list(read_fastq(await r1.fetch())) == ["A1"]
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_without_an_index_names_sort_sam(tmp_path):
     """An alignment with no index fails, naming the task that makes one."""
     bam = tmp_path / "region_reads.bam"
@@ -195,7 +183,6 @@ async def test_subset_reads_without_an_index_names_sort_sam(tmp_path):
         await subset_reads(Alignment(path=bam, sample_id="S1"), ["ctgA"])
 
 
-@pytest.mark.asyncio
 async def test_subset_reads_with_no_pairs_fails():
     """A region holding no pairs fails rather than storing empty FASTQs."""
     with pytest.raises(RuntimeError, match="No read pairs"):

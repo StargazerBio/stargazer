@@ -41,7 +41,6 @@ def known_sites() -> KnownSites:
     )
 
 
-@pytest.mark.asyncio
 async def test_subset_known_sites_keeps_records_in_the_contig():
     """A contig as region keeps its records, the asset's type and identifying fields."""
     result = await subset_known_sites(known_sites(), ["ctgB"])
@@ -60,7 +59,6 @@ async def test_subset_known_sites_keeps_records_in_the_contig():
     ]
 
 
-@pytest.mark.asyncio
 async def test_subset_known_sites_stores_the_index_as_a_companion():
     """The output's index is stored as a KnownSitesIndex, so fetch brings it along."""
     result = await subset_known_sites(known_sites(), ["ctgB"])
@@ -71,7 +69,6 @@ async def test_subset_known_sites_stores_the_index_as_a_companion():
     assert fetched.with_name(fetched.name + ".idx").exists()
 
 
-@pytest.mark.asyncio
 async def test_subset_variants_takes_intervals_across_contigs():
     """Several regions, with coordinates, give the union of their records."""
     vcf = Variants(
@@ -97,7 +94,6 @@ async def test_subset_variants_takes_intervals_across_contigs():
     assert len(indexes) == 1 and isinstance(indexes[0], VariantsIndex)
 
 
-@pytest.mark.asyncio
 async def test_subset_known_sites_without_an_index_names_index_feature_file(tmp_path):
     """A VCF with no index fails, naming the task that makes one."""
     vcf = tmp_path / "region_known.vcf"

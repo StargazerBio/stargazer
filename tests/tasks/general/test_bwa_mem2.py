@@ -2,35 +2,13 @@
 Tests for BWA-MEM2 tasks.
 """
 
-import gzip
-import subprocess
-from pathlib import Path
-
-import pytest
 from conftest import GENERAL_FIXTURES_DIR
 
 from stargazer.assets import R1, R2, Alignment, Reference
 from stargazer.tasks.general.bwa_mem2 import bwa_mem2_index, bwa_mem2_mem
+from tasks.general.counts import fastq_reads, primary_reads
 
 
-def primary_reads(bam: Path) -> int:
-    """Count the BAM's records, leaving out secondary and supplementary alignments."""
-    out = subprocess.run(
-        ["samtools", "view", "-c", "-F", "0x900", str(bam)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return int(out.stdout)
-
-
-def fastq_reads(fastq: Path) -> int:
-    """Count the reads in a gzipped FASTQ."""
-    with gzip.open(fastq, "rt") as f:
-        return sum(1 for _ in f) // 4
-
-
-@pytest.mark.asyncio
 async def test_bwa_mem2_index():
     """bwa-mem2 index writes its five index files, stored as assets."""
     ref = Reference(path=GENERAL_FIXTURES_DIR / "GRCh38_TP53.fa", build="GRCh38")

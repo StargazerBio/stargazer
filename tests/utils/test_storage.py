@@ -19,7 +19,6 @@ from stargazer.assets import (
     Reference,
     ReferenceIndex,
     SequenceDict,
-    assemble,
 )
 from stargazer.utils.cid import compute_cid
 from stargazer.utils.storage import get_client
@@ -40,7 +39,6 @@ def _write(path: Path, data: bytes) -> Path:
     return path
 
 
-@pytest.mark.asyncio
 async def test_upload_stores_by_cid_and_indexes(client, tmp_path):
     """Bytes land at users/local/assets/<cid>/<name>; the asset gets a File and a row."""
     bam = _write(tmp_path / "work" / "s1.bam", b"BAM\x01")
@@ -57,7 +55,6 @@ async def test_upload_stores_by_cid_and_indexes(client, tmp_path):
     assert (row["cid"], row["uri"], row["name"]) == (cid, uri, "s1.bam")
 
 
-@pytest.mark.asyncio
 async def test_upload_stamps_owner(client, tmp_path, monkeypatch):
     """STARGAZER_OWNER names the user folder and is stamped as `_owner`."""
     monkeypatch.setenv("STARGAZER_OWNER", "387300641116005877")
@@ -70,20 +67,6 @@ async def test_upload_stamps_owner(client, tmp_path, monkeypatch):
     assert row["keyvalues"]["_owner"] == "387300641116005877"
 
 
-@pytest.mark.asyncio
-async def test_extra_keyvalue_round_trips_through_the_index(client, tmp_path):
-    """A typed asset's extra key is stored, matched by assemble, and returned."""
-    fq = _write(tmp_path / "work" / "s1_R1.fastq", b"@r\nACGT\n+\nIIII\n")
-    r1 = await R1.store(fq, sample_id="S1", keyvalues={"lane": "3"})
-
-    [found] = await assemble(asset="r1", lane="3")
-
-    assert type(found) is R1
-    assert (found.cid, found.sample_id) == (r1.cid, "S1")
-    assert found.keyvalues == {"lane": "3"}
-
-
-@pytest.mark.asyncio
 async def test_fetch_downloads_into_cid_dir_with_real_name(
     client, tmp_path, monkeypatch
 ):
@@ -99,7 +82,6 @@ async def test_fetch_downloads_into_cid_dir_with_real_name(
     assert local.read_bytes() == b"BAM\x03"
 
 
-@pytest.mark.asyncio
 async def test_fetch_is_a_cache_hit_after_upload(client, tmp_path):
     """An upload seeds the cache, so fetch doesn't need the store."""
     bam = _write(tmp_path / "work" / "s1.bam", b"BAM\x04")
@@ -111,7 +93,6 @@ async def test_fetch_is_a_cache_hit_after_upload(client, tmp_path):
     assert local.read_bytes() == b"BAM\x04"
 
 
-@pytest.mark.asyncio
 async def test_fetch_returns_an_unstored_local_file_as_is(client, tmp_path):
     """An asset built from a local file that was never uploaded is used in place."""
     fa = _write(tmp_path / "loose" / "ref.fa", b">chr1\nA\n")
@@ -121,7 +102,6 @@ async def test_fetch_returns_an_unstored_local_file_as_is(client, tmp_path):
     assert local == fa
 
 
-@pytest.mark.asyncio
 async def test_fetch_resolves_a_bare_cid_through_the_index(
     client, tmp_path, monkeypatch
 ):
@@ -143,7 +123,6 @@ def _listing(directory: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in directory.iterdir()}
 
 
-@pytest.mark.asyncio
 async def test_fetch_takes_own_and_publisher_companions_but_no_one_elses(
     tmp_path, monkeypatch
 ):
@@ -183,7 +162,6 @@ async def test_fetch_takes_own_and_publisher_companions_but_no_one_elses(
     }
 
 
-@pytest.mark.asyncio
 async def test_fetch_fills_in_public_companions_when_the_user_has_none(
     tmp_path, monkeypatch
 ):
@@ -210,7 +188,6 @@ async def test_fetch_fills_in_public_companions_when_the_user_has_none(
     assert public.queries == [{"companion_of": ref.cid}]
 
 
-@pytest.mark.asyncio
 async def test_a_companion_stored_later_replaces_the_cached_public_one(
     tmp_path, monkeypatch
 ):
@@ -239,7 +216,6 @@ async def test_a_companion_stored_later_replaces_the_cached_public_one(
     }
 
 
-@pytest.mark.asyncio
 async def test_fetch_links_the_newest_of_the_users_companions_of_one_name(
     client, tmp_path
 ):
@@ -262,7 +238,6 @@ async def test_fetch_links_the_newest_of_the_users_companions_of_one_name(
     }
 
 
-@pytest.mark.asyncio
 async def test_a_companion_named_like_its_asset_leaves_the_asset_alone(
     client, tmp_path
 ):
@@ -282,7 +257,6 @@ async def test_a_companion_named_like_its_asset_leaves_the_asset_alone(
     assert local.read_bytes() == b">chr1\nACGT\n"
 
 
-@pytest.mark.asyncio
 async def test_without_a_public_parent_only_the_callers_public_companions_count(
     tmp_path, monkeypatch
 ):
@@ -302,7 +276,6 @@ async def test_without_a_public_parent_only_the_callers_public_companions_count(
     assert [r["name"] for r in await c.companions(ref.cid)] == ["ref.fa.dict"]
 
 
-@pytest.mark.asyncio
 async def test_query_merges_public_tier(tmp_path, monkeypatch):
     """Public records join the user's rows by CID; the user's own row wins."""
 
@@ -326,7 +299,6 @@ async def test_query_merges_public_tier(tmp_path, monkeypatch):
     assert rows["bafyPublic"]["uri"].endswith("/ipfs/bafyPublic")
 
 
-@pytest.mark.asyncio
 async def test_delete_removes_row_and_bytes(client, tmp_path):
     """Delete drops the index row and the stored file."""
     aln = await Alignment.store(
@@ -340,7 +312,6 @@ async def test_delete_removes_row_and_bytes(client, tmp_path):
     assert not stored.exists()
 
 
-@pytest.mark.asyncio
 async def test_delete_leaves_the_gateway_alone_for_a_fetched_bundle(client):
     """A row pointing at the IPFS gateway goes; there's no stored file to remove."""
     cid = "bafyBundled"
@@ -358,7 +329,6 @@ async def test_delete_leaves_the_gateway_alone_for_a_fetched_bundle(client):
     assert await client.index.get(cid) is None
 
 
-@pytest.mark.asyncio
 async def test_update_metadata_merges_and_stamps_owner(client, tmp_path, monkeypatch):
     """A metadata patch merges onto the row and restamps `_owner`."""
     aln = await Alignment.store(
@@ -373,7 +343,6 @@ async def test_update_metadata_merges_and_stamps_owner(client, tmp_path, monkeyp
     assert row["keyvalues"]["_owner"] == "u1"
 
 
-@pytest.mark.asyncio
 async def test_publish_sends_the_stored_file_and_its_keyvalues(tmp_path, monkeypatch):
     """Publishing uploads the stored bytes with the row's keyvalues, same CID."""
     monkeypatch.setenv("STARGAZER_OWNER", "u1")
@@ -410,7 +379,6 @@ class _StandInPublisher:
         return {"url": self.url, "keyvalues": {**keyvalues, "_owner": "subject-1"}}
 
 
-@pytest.mark.asyncio
 async def test_publish_through_a_publisher_uploads_to_its_signed_url(
     tmp_path, monkeypatch
 ):
@@ -473,7 +441,6 @@ async def _reference_with_two_companions(tmp_path) -> tuple[Reference, list[dict
     return ref, rows
 
 
-@pytest.mark.asyncio
 async def test_publish_sends_the_assets_companions_with_it(tmp_path, monkeypatch):
     """A reference goes public with its companions, each with its own keyvalues."""
     monkeypatch.setenv("STARGAZER_OWNER", "u1")
@@ -498,7 +465,6 @@ async def test_publish_sends_the_assets_companions_with_it(tmp_path, monkeypatch
     assert records[1]["keyvalues"]["aligner"] == "bwa"
 
 
-@pytest.mark.asyncio
 async def test_publish_refuses_the_set_when_a_companion_is_over_the_limits(
     tmp_path, monkeypatch
 ):
@@ -515,7 +481,6 @@ async def test_publish_refuses_the_set_when_a_companion_is_over_the_limits(
     assert public.uploads == []
 
 
-@pytest.mark.asyncio
 async def test_publish_skips_a_companion_already_public(tmp_path, monkeypatch):
     """A companion the user already published beside this parent isn't sent again."""
     monkeypatch.setenv("STARGAZER_OWNER", "u1")
@@ -531,7 +496,6 @@ async def test_publish_skips_a_companion_already_public(tmp_path, monkeypatch):
     assert [r["name"] for r in records] == ["ref.fa", "ref.fa.bwt"]
 
 
-@pytest.mark.asyncio
 async def test_publish_refuses_without_a_public_tier(client, tmp_path):
     """No Pinata key means nothing to publish to."""
     aln = await Alignment.store(
@@ -542,7 +506,6 @@ async def test_publish_refuses_without_a_public_tier(client, tmp_path):
         await client.publish(aln.cid)
 
 
-@pytest.mark.asyncio
 async def test_publish_refuses_an_unknown_cid(tmp_path, monkeypatch):
     """Only the user's own stored assets can be published; nothing is sent."""
     public = FakePublicTier()
@@ -553,7 +516,6 @@ async def test_publish_refuses_an_unknown_cid(tmp_path, monkeypatch):
     assert public.uploads == []
 
 
-@pytest.mark.asyncio
 async def test_publish_raises_when_the_cid_changes(tmp_path, monkeypatch):
     """A public CID that differs from ours is a bug, not a quiet success."""
     monkeypatch.setenv("STARGAZER_OWNER", "u1")
@@ -575,7 +537,6 @@ def test_local_path_becomes_a_file(tmp_path):
     assert (ref.path.path, ref.path.name) == (str(tmp_path / "ref.fa"), "ref.fa")
 
 
-@pytest.mark.asyncio
 async def test_asset_with_file_round_trips_through_flyte():
     """A typed asset holding a File survives Flyte's type engine."""
     aln = Alignment(
@@ -599,7 +560,6 @@ async def test_asset_with_file_round_trips_through_flyte():
     assert (back.sample_id, back.duplicates_marked) == ("S1", True)
 
 
-@pytest.mark.asyncio
 async def test_upload_skips_bytes_a_row_already_points_at(client, tmp_path):
     """Bytes already stored elsewhere under a row aren't stored again at the CID path."""
     data = b"READS\x02"

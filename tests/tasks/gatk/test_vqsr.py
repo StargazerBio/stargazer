@@ -6,17 +6,19 @@ import shutil
 from collections import Counter
 from pathlib import Path
 
-import pytest
-from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR, FakePublicTier
+from conftest import (
+    GATK_FIXTURES_DIR,
+    GENERAL_FIXTURES_DIR,
+    FakePublicTier,
+    make_client,
+)
 
 import stargazer.utils.storage as _storage
 from stargazer.assets import KnownSites, Reference, Variants
 from stargazer.tasks.gatk.apply_vqsr import apply_vqsr
 from stargazer.tasks.gatk.variant_recalibrator import variant_recalibrator
-from stargazer.utils.storage import StorageClient
 
 
-@pytest.mark.asyncio
 async def test_apply_vqsr_uses_a_model_built_in_another_pod(
     isolated_storage, tmp_path, monkeypatch
 ):
@@ -64,10 +66,10 @@ async def test_apply_vqsr_uses_a_model_built_in_another_pod(
 
     # The second pod shares only the store and the index with the first.
     shutil.rmtree(isolated_storage.local_dir)
-    second_pod = StorageClient(
-        local_dir=tmp_path / "second_pod",
-        store_root=isolated_storage.store_root,
-        index=isolated_storage.index,
+    second_pod = make_client(
+        tmp_path,
+        cache="second_pod",
+        share=isolated_storage,
         public=public,
         gateway=str(tmp_path / "gateway"),
     )
