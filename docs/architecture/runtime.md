@@ -2,7 +2,7 @@
 
 What runs in a notebook pod: one image holding the SDK, marimo and the agents (Claude Code, OpenCode and Pi), with a small proxy in front of marimo. The same image runs everywhere a notebook does. Locally `docker run` starts it on the notebooks it ships with; on a cluster a pod manager launches it once per notebook, signed in, with the notebook's own volume mounted. Stargazer's own pod manager is the hosted dashboard, kept in the infra repository; anything that keeps to [the pod contract](#the-pod-contract) can launch it.
 
-For what the notebooks themselves are, see [Notebooks](notebook.md). The launch, signal and save protocols are documented where they're implemented: the volume, saving and the `/__sg__/*` endpoints in `runtime/proxy.py`, the signal chain in `runtime/launch-notebook.sh`, the working directory and default `AGENTS.md` in `runtime/Dockerfile`, and instruction seeding in `runtime/launch-notebook.sh`.
+For what the notebooks themselves are, see [Notebooks](notebook.md). The launch, signal and save protocols are documented where they're implemented: the volume, saving and the `/__sg__/*` endpoints in `runtime/proxy.py`, the signal chain in `runtime/launch-notebook.sh`, the header fixes in `runtime/notebook_header.py`, the working directory and default `AGENTS.md` in `runtime/Dockerfile`, and instruction seeding in `runtime/launch-notebook.sh`.
 
 ## Agent Instructions
 
@@ -65,7 +65,7 @@ A pod starts as `launch-notebook.sh <mode> <path>`: `edit` or `run`, and the not
 - **Big files.** The volume holds any size a notebook writes, so there is no cap and no banner. Data worth sharing is still better stored as an asset.
 - **The agents.** Agents run in marimo's own terminal, in edit mode. Claude Code's image-provided user config and Pi's and OpenCode's MCP configs connect terminal sessions to the local Stargazer server. The terminal inherits the pod's env, including `CLAUDE_CODE_OAUTH_TOKEN`: Claude Code signs in from it, and the pod manager sets it from the owner's secret when they have one. Nothing else of an agent's sign-in is kept, so OpenCode is signed in again in each pod. The terminal works in the notebook's environment, activated as marimo activates it for the kernel, so an agent there runs the Python, packages and tools the kernel imports, and an install it runs after editing the header updates that same environment.
 - **Long-lived connections.** The platform cuts every request to the pod at its request timeout, and counts an open websocket as one request. Only the browser's connection to the proxy is cut, so the proxy keeps each socket's other end (marimo's socket) apart from the connection carrying it, and the same script hands each of the page's sockets over to a new connection every 19 minutes, inside the 20-minute timeout the pod contract asks for. The proxy moves the socket once it has every frame the page sent on the old connection, then closes the old one, so nothing is lost or reordered, and the editor's session and its terminal stay up while the page is in use. A page hidden for 30 minutes with no traffic on its sockets closes them, so the pod's idle timer can start, and a page hidden that long opens no new socket either, so a machine that sleeps and wakes briefly doesn't reconnect and wake a stopped pod. Once shown, the page opens them again. In edit mode marimo keeps the session while its socket is closed, so a page shown again before the pod stops picks up where it was; the terminal's shell ends with its socket. A connection the network drops still closes, as it did.
-- **Starting.** Until marimo is up, a browser gets a self-refreshing page; `/__sg__/ready` says when marimo answers, and `/__sg__/dashboard` sends the browser to the pod manager's page.
+- **Starting.** Until marimo is up, a browser gets a self-refreshing page; `/__sg__/ready` says when marimo answers.
 - **A restarted notebook.** When an open page carries the previous server's token, the page offers **Reload notebook**. Reloading is explicit so the user can copy visible unsaved work first. Other authentication failures retain their own errors.
 
 ## The Pod Contract
@@ -84,7 +84,7 @@ What a pod manager relies on from a commit's image and package, and what it give
 | `SG_NOTEBOOK_MANIFEST` | The URI of a workspace notebook's manifest; unset mounts no volume |
 | `SG_SAVE_INTERVAL_SECONDS` | Seconds between commits of the notebook's volume; 0 saves only at shutdown |
 | `SG_HOLDER_WAIT_SECONDS` | Seconds an edit pod waits for the previous pod to let go of the notebook before taking over; 360 by default |
-| `STARGAZER_ADMIN_URL` | Where `/__sg__/dashboard` sends the browser |
+| `STARGAZER_ADMIN_URL` | The pod manager's dashboard, where the MCP server submits issue reports |
 | `STARGAZER_INDEX_URL`, `STARGAZER_STORE_ROOT`, `STARGAZER_OWNER` | The owner's asset index and store, for the notebook and the runs it starts ([Configuration](configuration.md#environment-variables)) |
 | `AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE` | The cloud role the pod, and every client in it, acts as: on Union the owner's, which reaches their files and index and no one else's ([Configuration](configuration.md)) |
 | `STARGAZER_API_KEY_SECRET` | The secret holding the project's API key, which every task environment then declares ([Configuration](configuration.md#environment-variables)) |

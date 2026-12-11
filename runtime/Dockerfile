@@ -93,6 +93,10 @@ RUN install -d -o flyte -g flyte /opt/pixi-cache /opt/uv-cache \
         'fi' >> /home/flyte/.bashrc
 USER flyte
 
+# Installs an environment from a header and prints its prefix, failing when pixi
+# doesn't name one. The warm cache below and the launch script both use it.
+COPY --chmod=755 runtime/pixi-env.sh /usr/local/bin/
+
 # A warm cache, so a notebook's environment starts from local disk and only
 # what a header adds comes from the network. These are the calls marimo makes:
 # the server starts under a `--with marimo[lsp]` layer over the runtime venv,
@@ -117,10 +121,7 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
         || echo /stargazer/src/stargazer/tasks/*/env.py)" \
     && for nb in $(find /stargazer/src/stargazer/notebooks -mindepth 2 \
             -name '*.py' ! -name __init__.py) $DOMAINS; do \
-        env="$(pixi install --script "$nb" 2>&1 \
-            | tee /dev/stderr \
-            | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" \
-        && [ -n "$env" ] \
+        env="$(pixi-env.sh "$nb")" \
         && rm -rf "${env%/envs/*}" \
         || exit 1; \
     done
@@ -128,9 +129,7 @@ RUN export PIXI_NO_HARD_LINKS=false PIXI_NO_REF_LINKS=false \
 # Exercise a fresh non-editable install from the tree notebooks install. Check
 # every Python file, then import tasks without the editable MCP SDK on sys.path.
 COPY --chown=flyte:flyte runtime/check_package.py /tmp/check_package.py
-RUN env="$(pixi install --script /stargazer/src/stargazer/notebooks/templates/basic.py 2>&1 \
-        | tee /dev/stderr | sed -n "s/.*installed at '\(.*\)'\.$/\1/p")" \
-    && [ -n "$env" ] \
+RUN env="$(pixi-env.sh /stargazer/src/stargazer/notebooks/templates/basic.py)" \
     && "$env/bin/python" /tmp/check_package.py /stargazer \
     && rm -rf "${env%/envs/*}" /tmp/check_package.py /stargazer/build
 
@@ -155,7 +154,8 @@ RUN claude --version \
 # The proxy is a top-level module: a hosted pod's code bundle unpacks an
 # app/ package into the working directory, which would shadow it.
 COPY runtime/proxy.py /usr/local/lib/sg_proxy.py
-COPY runtime/sockets.html runtime/session.html /usr/local/lib/
+COPY runtime/notebook_header.py /usr/local/lib/sg_notebook_header.py
+COPY runtime/sockets.html runtime/session.html runtime/refused.html runtime/starting.html /usr/local/lib/
 COPY runtime/launch-notebook.sh runtime/start-local.sh /usr/local/bin/
 
 # Each notebook's environment builds the SDK from /stargazer. Its source and
