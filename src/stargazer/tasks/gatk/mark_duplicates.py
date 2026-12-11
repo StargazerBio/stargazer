@@ -6,9 +6,8 @@ Marks duplicate reads in BAM files using GATK MarkDuplicates.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, DuplicateMetrics
+from stargazer.assets import Alignment, AlignmentIndex, DuplicateMetrics
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -61,9 +60,8 @@ async def mark_duplicates(alignment: Alignment) -> Alignment:
         tool="gatk_mark_duplicates",
         reference_cid=alignment.reference_cid,
         source_cid=alignment.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
-
-    await store_bam_index(output_bam, alignment.sample_id, marked_bam.cid)
 
     if metrics_file.exists():
         await DuplicateMetrics.store(

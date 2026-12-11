@@ -6,9 +6,8 @@ Merges aligned BAM with unmapped BAM using GATK MergeBamAlignment.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, Reference
+from stargazer.assets import Alignment, AlignmentIndex, Reference
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -69,7 +68,7 @@ async def merge_bam_alignment(
 
     await run(cmd, cwd=output_dir)
 
-    merged_bam = await Alignment.store(
+    return await Alignment.store(
         output_bam,
         sample_id=aligned_bam.sample_id,
         sorted="coordinate",
@@ -78,8 +77,5 @@ async def merge_bam_alignment(
         tool="gatk_merge_bam_alignment",
         reference_cid=ref.cid,
         source_cid=aligned_bam.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
-
-    await store_bam_index(output_bam, aligned_bam.sample_id, merged_bam.cid)
-
-    return merged_bam

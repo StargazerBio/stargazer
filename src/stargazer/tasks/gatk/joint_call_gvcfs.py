@@ -11,9 +11,8 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 import tempfile
 from pathlib import Path
 
-from stargazer.assets import Reference, Variants
+from stargazer.assets import Reference, Variants, VariantsIndex
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import require_gvcfs, store_vcf_index
 from stargazer.utils import run, temp_dir
 
 
@@ -43,7 +42,16 @@ async def joint_call_gvcfs(
     Reference:
         https://gatk.broadinstitute.org/hc/en-us/articles/360035535932
     """
-    require_gvcfs(gvcfs)
+    if not gvcfs:
+        raise ValueError(
+            "gvcfs cannot be empty: pass the GVCFs haplotype_caller produced"
+        )
+    for gvcf in gvcfs:
+        if gvcf.variant_type != "gvcf":
+            raise ValueError(
+                f"Inputs must be GVCFs from haplotype_caller, got "
+                f"variant_type={gvcf.variant_type!r} for sample_id={gvcf.sample_id}"
+            )
 
     ref_path = await ref.fetch()
     if intervals is None:
@@ -90,7 +98,7 @@ async def joint_call_gvcfs(
         await run(genotype_cmd, cwd=tmpdir)
 
     source_samples = [g.sample_id for g in gvcfs]
-    vcf = await Variants.store(
+    return await Variants.store(
         output_vcf,
         sample_id=cohort_id,
         caller="joint_call_gvcfs",
@@ -98,8 +106,5 @@ async def joint_call_gvcfs(
         build=ref.build,
         source_samples=source_samples,
         source_cids=[g.cid for g in gvcfs],
+        companions={VariantsIndex: output_vcf.with_name(f"{output_vcf.name}.idx")},
     )
-
-    await store_vcf_index(output_vcf, cohort_id, vcf.cid)
-
-    return vcf

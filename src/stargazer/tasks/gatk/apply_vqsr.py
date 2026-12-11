@@ -10,12 +10,12 @@ import stargazer.utils.storage as _storage
 from stargazer.assets import (
     Reference,
     Variants,
+    VariantsIndex,
     VQSRModel,
     VQSRTranches,
 )
 from stargazer.assets.asset import specialize
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import store_vcf_index
 from stargazer.utils import run, temp_dir
 
 _DEFAULT_FILTER_LEVEL = {"SNP": 99.5, "INDEL": 99.0}
@@ -101,7 +101,7 @@ async def apply_vqsr(
     await run(cmd, cwd=output_dir)
 
     source_samples = vcf.source_samples or [sample_id]
-    filtered_vcf = await Variants.store(
+    return await Variants.store(
         output_vcf,
         sample_id=sample_id,
         caller="apply_vqsr",
@@ -110,8 +110,5 @@ async def apply_vqsr(
         build=ref.build,
         source_samples=source_samples,
         source_cids=[vcf.cid],
+        companions={VariantsIndex: output_vcf.with_name(f"{output_vcf.name}.idx")},
     )
-
-    await store_vcf_index(output_vcf, sample_id, filtered_vcf.cid)
-
-    return filtered_vcf

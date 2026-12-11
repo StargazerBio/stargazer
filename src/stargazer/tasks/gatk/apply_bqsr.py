@@ -6,9 +6,8 @@ Applies BQSR recalibration to BAM files using GATK ApplyBQSR.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, BQSRReport, Reference
+from stargazer.assets import Alignment, AlignmentIndex, BQSRReport, Reference
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import store_bam_index
 from stargazer.utils import run, temp_dir
 
 
@@ -55,7 +54,7 @@ async def apply_bqsr(
 
     await run(cmd, cwd=output_dir)
 
-    recal_bam = await Alignment.store(
+    return await Alignment.store(
         output_bam,
         sample_id=alignment.sample_id,
         sorted="coordinate",
@@ -64,8 +63,5 @@ async def apply_bqsr(
         tool="gatk_apply_bqsr",
         reference_cid=ref.cid,
         source_cid=alignment.cid,
+        companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
-
-    await store_bam_index(output_bam, alignment.sample_id, recal_bam.cid)
-
-    return recal_bam

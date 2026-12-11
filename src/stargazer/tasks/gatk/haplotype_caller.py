@@ -7,9 +7,8 @@ GATK HaplotypeCaller in GVCF mode.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-from stargazer.assets import Alignment, Reference, Variants
+from stargazer.assets import Alignment, Reference, Variants, VariantsIndex
 from stargazer.tasks.gatk.env import gatk_env
-from stargazer.tasks.gatk.helpers import store_vcf_index
 from stargazer.utils import run, temp_dir
 
 
@@ -53,7 +52,7 @@ async def haplotype_caller(
 
     await run(cmd, cwd=output_dir)
 
-    gvcf = await Variants.store(
+    return await Variants.store(
         output_gvcf,
         sample_id=alignment.sample_id,
         caller="haplotype_caller",
@@ -61,8 +60,5 @@ async def haplotype_caller(
         build=ref.build,
         source_samples=[alignment.sample_id],
         source_cids=[alignment.cid],
+        companions={VariantsIndex: output_gvcf.with_name(f"{output_gvcf.name}.idx")},
     )
-
-    await store_vcf_index(output_gvcf, alignment.sample_id, gvcf.cid)
-
-    return gvcf
