@@ -1,6 +1,6 @@
 ---
 title: region-subset
-status: review
+status: done
 priority: normal
 created: 2026-12-09
 pr: 222
@@ -15,5 +15,9 @@ Bounded germline runs need the inputs cut down to a chromosome or interval: the 
 - [x] `subset_reads(alignment, regions, min_mapq=20) -> (R1, R2)`: from a coordinate-sorted, indexed alignment, `samtools view -q` the regions, collate, `samtools fastq` to paired R1/R2 with `mate_cid` wired, singletons dropped. Pairs with one mate in the region and one outside are dropped too; document it.
 - [x] Tasks-tier tests in `gatk_env`'s image with small generated fixtures, literal expected contigs/record counts.
 - [x] Docs: tasks catalog and the relevant architecture doc.
+
+## Outcome
+
+Merged as #222: `extract_contigs`, `subset_reads`, `subset_variants` and `subset_known_sites` on `gatk_env`. Verified in the tasks tier and on the Union tenant (all but `subset_variants`, which only the tasks tier ran). Left: no notebook uses them yet; tepary aligns to the whole reference, so its mapped fraction needs every read.
 
 Related: [[board]], [[remote-fetch]]

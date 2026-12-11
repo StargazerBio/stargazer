@@ -1,6 +1,6 @@
 ---
 title: aws-profile-storage
-status: review
+status: done
 priority: normal
 created: 2026-12-10
 pr: 226
@@ -16,5 +16,9 @@ import asyncio, stargazer, flyte.storage as s
 print(asyncio.run(s.exists("s3://<a readable object>")))
 ```
 Expect `True` within a few seconds. On the old code it fails after about 20 s with a PUT to `169.254.169.254`.
+
+## Outcome
+
+Merged as #226: `stargazer.config` defaults `AWS_CONFIG_FILE` to `~/.aws/config` when `AWS_PROFILE` is set. Verified by the recipe above: a profile-only read failed after 19 s on `main` and succeeded in 2.3 s on the branch. Left: none.
 
 Related: [[board]]

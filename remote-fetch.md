@@ -1,6 +1,6 @@
 ---
 title: remote-fetch
-status: review
+status: done
 priority: normal
 created: 2026-12-09
 pr: 221
@@ -16,5 +16,9 @@ Every paper notebook in community-notebooks hand-writes the same download code: 
 - [x] Docs: the storage architecture doc names the helpers; reproduce-paper guidance points at them (outreach side, already done).
 
 Store lookup stays `Asset.find(required=False, ...)`; no wrapper, since the parse-and-store step between fetch and store is domain-specific.
+
+## Outcome
+
+Merged as #221: `fetch_remote`, `RemoteFile`, `FetchedFile`, `geo_supplementary_url` and `capped_sample` in `stargazer.utils`. Verified by a real GEO fetch (download, pinned skip, wrong-pin refusal) and by the four trimmed community notebooks fetching through it on the tenant. Left: none; the notebooks raise their `stargazer-bio` floor once a release ships it.
 
 Related: [[board]], [[region-subset]]
