@@ -38,6 +38,7 @@ The reference needs its indexes before it can be aligned against; `prepare_refer
 - **Accept scalar parameters only** — workflows look up their own inputs, this keeps the workflow interface flexible for the MCP server while allowing you to create a strong contract with respect to the types *between* tasks
 - **One `find()` per input** — `Reference.find(build=...)` returns the newest stored `Reference` matching every filter and raises when there's none; `required=False` returns `None` instead, for an optional input like `R2`. `find_all()` returns every match, newest first, and `assemble()` queries across types
 - **Use `asyncio.gather`** for independent tasks that can run in parallel, such as one branch per sample
+- **Bound a fan-out of tasks that call tasks** — a run has a limited number of actions going at once (10 on Stargazer's hosted workspaces), and a task keeps its place while it waits for the tasks it called. Start too many at once and they take every place, so none of their own tasks can start and the run never finishes. Hold an `asyncio.Semaphore` around each call, as `germline_short_variant_discovery` does with 4 samples at a time. A fan-out of tasks that call no others needs no bound: the extra ones queue
 - **Workflows are tasks** — in Flyte v2, there's no separate decorator; decorate with the environment whose image runs the workflow body
 
 ## 3. Register in the MCP Server
