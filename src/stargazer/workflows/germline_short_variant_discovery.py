@@ -3,7 +3,7 @@
 
 End-to-end GATK pipeline from raw reads to joint-genotyped variants:
     1. prepare_reference  — FASTA index, sequence dictionary, BWA-MEM2 index
-    2. preprocess_sample  — align, sort, mark duplicates (per sample, 4 at a time)
+    2. preprocess_sample  — align, sort, mark duplicates (per sample, a few at a time)
     3. haplotype_caller   — per-sample GVCF (parallel)
     4. joint_call_gvcfs   — GenomicsDBImport + GenotypeGVCFs
 
@@ -29,8 +29,8 @@ from stargazer.workflows.gatk_data_preprocessing import (
 # Each sample holds two of its run's action slots, preprocess_sample and the
 # tool it awaits. A run on Union gets 10 (`run.max_action_concurrency`): with
 # 9 samples at once the waiting parents take every slot, no tool can start, and
-# the run hangs. 4 uses 9 with this workflow's own, leaving one for a workflow
-# that calls it.
+# the run hangs. 4 samples use 9: this workflow, 4 parents and 4 tools. That
+# leaves one for a workflow that calls this one.
 _SAMPLES_AT_ONCE = 4
 
 
@@ -45,7 +45,7 @@ async def germline_short_variant_discovery(
 
     Runs the full GATK best-practices pipeline:
     1. Reference preparation (indexing)
-    2. Per-sample preprocessing (align, sort, mark duplicates), 4 samples at a time
+    2. Per-sample preprocessing (align, sort, mark duplicates), a few samples at a time
     3. HaplotypeCaller per sample in parallel
     4. Joint genotyping (GenomicsDBImport + GenotypeGVCFs)
 

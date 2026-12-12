@@ -58,7 +58,8 @@ async def test_more_samples_than_slots_reach_joint_calling(capped_run):
     """Waiting parents leave slots for their children, so a big cohort finishes."""
     samples = [f"s{i:02d}" for i in range(25)]
 
-    async with capped_run:  # the workflow's own slot
+    # The workflow's own slot, and one for a workflow that calls it.
+    async with capped_run, capped_run:
         cohort = await asyncio.wait_for(
             wf.germline_short_variant_discovery(
                 build="GRCh38", sample_ids=samples, cohort_id="cohort"
