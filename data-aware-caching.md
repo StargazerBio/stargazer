@@ -52,6 +52,15 @@ function's own source.
   own, so one user's cached output, in their private storage, never reaches
   another. Confirm before relying on it.
 
+## With container tasks
+
+If the command-line tasks move to container tasks ([[container-tasks]]), most of this comes with them. Measured 2026-12-12 on flyte 2.15.0: a container task with `cache="auto"` and `File` inputs whose hash is the asset's CID hit again for the same hashes at other URIs. Its version covers the image and the command (read in source), companions are declared inputs, and keyvalues never reach it. So the cache goes on the container task, not on the task around it, and the `scrna` tasks are what's left for the plan below.
+
+Two things have to be settled first, since a hit returns the files an earlier run wrote:
+
+- **A cached file can be gone.** `StorageClient.adopt()` deletes a new file whose CID is already stored, and a user can delete an asset. A hit then points at nothing. Check the file exists, and run again without the cache when it doesn't.
+- **A hit still costs a read.** The wrapper streams the output for its CID. Look the URI up in the index first.
+
 ## Pieces
 
 - [ ] Assets carry their CID as the literal's hash when passed to a task.
@@ -74,4 +83,4 @@ On the devbox, then on Union as the test account:
 - Edit an unrelated keyvalue on an input and run again: still hits.
 - Change the image (a tool version) and run again: misses.
 
-Related: [[board]].
+Related: [[board]], [[container-tasks]].
