@@ -1,6 +1,6 @@
 ---
 title: bound-nested-fanout
-status: backlog
+status: doing
 priority: high
 created: 2026-12-12
 ---
