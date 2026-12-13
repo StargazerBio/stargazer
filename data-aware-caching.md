@@ -48,26 +48,61 @@ function's own source.
   result that was right when it ran; a miss can pick up different
   companions. Leave it unless it bites, and see ticket
   [[stale-companion-cache]].
-- **Scope.** Union's cache is per project (inferred), and each user has their
-  own, so one user's cached output, in their private storage, never reaches
-  another. Confirm before relying on it.
+- **Scope.** `flyte.run` looks the cache up across projects by default
+  (`cache_lookup_scope="global"`, read in 2.15.0). One task run directly in
+  two projects didn't share a result (measured), but workflow steps weren't
+  tried, so the key carries the store and the owner instead of relying on it.
 
-## When a hit's file is gone
+## Plan
 
-A hit returns the files an earlier run wrote, and those can be gone: a user can delete an asset, and `StorageClient.adopt()` deletes a new file whose CID is already stored. Check the file exists, and run again without the cache when it doesn't.
+Measured on the tenant, 2026-12-12 (flyte 2.15.0), with a toy task: the same
+step in a second run hit; a task class that checks its output file re-ran
+after the file was deleted, and the run after that hit the re-run's result. A
+task run directly and the same task as a workflow step don't share a key when
+no input carries a hash.
 
-Container tasks would have brought most of this with them, but they're shelved ([[container-tasks]]), so this is built on the Python tasks. One measurement from there carries over: a task with `File` inputs whose hash is the asset's CID hit again for the same hashes at other URIs (flyte 2.15.0, a container task with `cache="auto"`).
+### Piece 1: assets keyed on content
 
-## Pieces
+- [ ] A Flyte type transformer for `Asset`, a subclass of Flyte's dataclass
+      one, found through the MRO for every asset type. With a `cid`, the
+      literal's `hash` covers the asset key, the CID and the declared fields.
+      Declared fields stay in: a task copies `sample_id` onto its output, so a
+      corrected one has to re-run it. `path`, extra keyvalues and `_owner`
+      stay out.
+- [ ] An asset with no `cid` is a local file that was never stored, and can
+      change under the same path. Its `File.hash` is set to the file's content
+      CID, and the literal gets no `hash`, so a changed file misses.
+- An optional asset (`R2 | None`) is a union literal, whose nested hash Flyte
+  doesn't read (read in source). Its extras and path stay in the key: an edit
+  there re-runs the task, which is safe.
 
-- [ ] Assets carry their CID as the literal's hash when passed to a task.
-- [ ] A cache policy over the function body and the image; `cache=` with it
-      on `gatk_env` and `scrna_env`. Workflows keep `cache="disable"`.
-- [ ] A hit whose stored file is gone runs again.
-- [ ] Tasks whose result isn't a function of their inputs (any that query
-      or read the clock) opt out.
-- [ ] Docs: how caching works in `docs/architecture/`, and when a task
-      re-runs in the guides.
+### Piece 2: the version
+
+- [ ] `task_cache(__file__)`, beside `task_image(__file__)` in a domain's
+      `env.py`. The version hashes the task's own module, `assets/` and
+      `utils/` (the helpers tasks call), the domain's `env.py` and its lock
+      (the tools), and the store root and owner. It isn't Flyte's image: a pod
+      names its image by the release and a checkout by its source, so the two
+      would never agree, and every release would clear the cache.
+- [ ] `cache=` on `gatk_env` and `scrna_env`. Every workflow, `prepare_reference`
+      and `preprocess_sample` included, says `cache="disable"`, since it queries.
+
+### Piece 3: a hit whose file is gone
+
+- [ ] A task class both environments use, through Flyte's plugin registry.
+      After a cached call it checks each returned asset's stored file, and when
+      one is gone calls again with the missing CIDs as the cache's salt. The
+      re-run is cached under that salt. `adopt()` needs nothing: the file it
+      deletes is never a task's output.
+- [ ] `dispatch` and the MCP server, asked to run one task rather than a
+      workflow, run it and refresh the cache (`overwrite_cache=True`), so they
+      never hand back a deleted file.
+
+### Piece 4: docs
+
+- [ ] How caching works in `docs/architecture/`, when a step re-runs and how
+      to force one in the guides, the wiki's `flyte-caching`, and the
+      `tasks-and-workflows` skill.
 
 ## Verification
 
