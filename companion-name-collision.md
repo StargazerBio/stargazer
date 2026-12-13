@@ -1,6 +1,6 @@
 ---
 title: companion-name-collision
-status: backlog
+status: doing
 priority: high
 created: 2026-12-12
 ---
@@ -11,8 +11,12 @@ A companion whose bytes are already stored under another file name comes back un
 
 **Seen** on the tenant, run `u9frdtpglx84f57j8kmt` of the crop-gmm notebook: `c06-check.merged.raw.vcf.gz`'s index was fetched as `c06-pickup.merged.raw.vcf.gz.tbi`, and `gatk VariantsToTable` failed with "An index is required but was not found". Rerunning the same data under another cohort ID is enough to risk it.
 
-There is a second half: the index holds one row per CID, so storing the same index for a second parent also moves `companion_of` off the first one (inferred from `_index_as`'s upsert, not reproduced). Naming companions after their parent on fetch would fix the name but not that; contextual records, in [[asset-record-identity]], would fix both.
+The row's keyvalues come from the latest registration of the bytes, but its name from the first. The fix takes both from the latest.
 
-Reproduce: store two parents with different names and one identical companion file each, then fetch both and list their directories.
+There is a second half, which this ticket leaves to [[asset-record-identity]]: the index holds one row per CID, so storing the same index for a second parent moves `companion_of` off the first one, which is then fetched with no index.
+
+## Verification recipe
+
+`pixi run pytest tests/utils/test_storage.py -k another_name`
 
 Related: [[board]], [[asset-record-identity]], [[stale-companion-cache]]
