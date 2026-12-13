@@ -11,7 +11,16 @@ Measured 2026-12-12 in `u-pryce`: uploads fail with `AccessDenied … userflyter
 
 Sending the files through Union's own bucket isn't a way around it. The user's role can't write there (403, measured), and it would take users' private data out of the bucket that isolates them.
 
-## Options
+## Without Union: signed links in, a write-only grant out
+
+Giving the shared role the whole user bucket would unblock container tasks and undo [[per-user-storage-isolation]]: its trust policy admits every service account in the cluster, so any user's code could then reach every user's files. Two narrower pieces do the same job, both ours:
+
+- **Inputs: no grant.** The parent task runs as the user. It signs a link to each input, and passes a `File` with that link and the content's hash. Measured 2026-12-12: a container task in another project, running as the shared role, read a 27-byte and a 2 GiB file from `u-pryce`'s prefix this way (12 s and 68 s for the whole run). A link with a bad signature fails the run with copilot's download error, where an unreadable `s3://` input starts the tool with nothing.
+- **Outputs: `s3:PutObject` only, on `users/*/flyte/raw/*`.** The shared role can't read, list or delete there. In infra's `aws/storage.tf`: an allow statement for the role, and its deny narrowed to everything else. Untested: whether copilot's upload needs more than `PutObject`, which takes an apply to find out.
+
+Limits: a link lasts as long as the role session that signed it, at most 1 hour now (`MaxSessionDuration` 3600, up to 12 hours), so a container that waits longer for a node fails its download. The parent signs with a fresh session, not one near its end. Write-only still lets one user's code overwrite another's output if it knows the path, so an output is checked or copied out of `flyte/raw` before it's trusted as an asset. Option 1 below has neither limit, and is still the better end state.
+
+## Options from Union
 
 1. **The `default` service account of each `u-*` namespace carries the user's role (recommended).** Every container in the pod then gets it, copilot included. The role's trust policy already names `system:serviceaccount:<project>-<domain>:default`, and its policy already covers the project's run metadata in Union's bucket, where copilot reads inputs and writes outputs. The annotation is Union's: its Terraform and cluster resource templates own it and would undo a change of ours. So this is a request to Union, for a template that fills in the role per project.
 2. **A service account of our own per project**, chosen with the `security.service_account` setting. Our code can set the setting and the role's trust policy, but somebody has to create the account in the cluster, and we don't write to the tenant's cluster.
@@ -20,6 +29,8 @@ Sending the files through Union's own bucket isn't a way around it. The user's r
 
 ## Plan
 
+- [ ] infra: the write-only grant in `aws/storage.tf`, applied by the user, then the recipe below with a signed input
+- [ ] infra: onboarding raises the user roles' `MaxSessionDuration`
 - [ ] The user asks Union for option 1, and option 4 as the longer fix
 - [ ] Onboarding and re-onboarding (infra, `stargazer_users/`) apply or check whatever option lands
 - [ ] If the service account carries the role, decide whether the `AWS_ROLE_ARN` project variables go
