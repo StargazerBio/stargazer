@@ -59,7 +59,7 @@ If the command-line tasks move to container tasks ([[container-tasks]]), most of
 Two things have to be settled first, since a hit returns the files an earlier run wrote:
 
 - **A cached file can be gone.** `StorageClient.adopt()` deletes a new file whose CID is already stored, and a user can delete an asset. A hit then points at nothing. Check the file exists, and run again without the cache when it doesn't.
-- **A hit still costs a read.** The wrapper streams the output for its CID. Look the URI up in the index first.
+- **A hit must bring its CID.** The CID is an output of the container task itself ([[container-tool-runner]]), so a hit returns it with the file and nothing is read.
 
 ## Pieces
 

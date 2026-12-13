@@ -64,6 +64,8 @@ flyte.TaskEnvironment.from_task(name, task)   # a task built in a task needs an 
 Anywhere else, a hosted notebook's **On this machine** included: that's Flyte's local mode, where `is_in_cluster()` is false although the kernel is in a pod, and a pod has no docker. So no container task is built there, and the tool comes from the notebook's header, as today. `fetch()` each asset, put outputs under `temp_dir()`, and `run()` the same list.
 
 - [ ] On success the guard also runs the CID program on each output. The CIDs come back as a small output, and each `File` is returned with its CID as its hash
+- [ ] The CIDs come back as one more declared output, `cids: str`, a line per file, which the wrapper writes to `/var/outputs/cids` after the tool. Flyte returns it inline, so `run_tool` sets each `File`'s hash from it and the caller passes that `File` to `store()`. Measured on the tenant from a workflow, with `sha256sum` standing in for the CID program: two outputs came back with their hashes, both right
+- [ ] The template's primary container sets `termination_message_policy="FallbackToLogsOnError"`. With a pod template and without that, a failed tool's stderr is lost (measured both ways). The template also needs the `kubernetes` package wherever a workflow builds it
 - [ ] Two different files with one name can't share `/var/inputs`: raise, naming both. The same CID twice is fine
 - [ ] An asset with no CID can't be staged on the cluster: raise
 - [ ] `outputs` is what's collected, and `Output` is only a path, so a prefix (`bwa index -p`) or an index the tool writes on its own needs no special case
