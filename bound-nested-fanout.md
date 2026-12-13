@@ -15,7 +15,7 @@ Measured 2026-12-12 in `u-pryce` with a stand-in: a task that starts 10 others, 
 - [x] Bound the samples in preprocessing with an `asyncio.Semaphore` around the `preprocess_sample` calls. 4 at a time uses 9 slots (the workflow, 4 parents, 4 children), and leaves one for a notebook's own parent workflow
 - [x] The `haplotype_caller` calls have no children, so they can't deadlock and need no bound
 - [x] `docs/guides/writing-a-workflow.md`: a parent holds a slot while it waits, so bound any fan-out of tasks that call tasks
-- [x] Check the community notebooks' workflows for the same shape: `crop_variant_discovery` in `variant-recalibration/crop-gmm.py` has it, for `preprocess_crop_sample`, and needs its own change in that repo. `tepary-bean-resequencing.py` already runs 2 samples at a time, and `clustering-pipeline.py` submits each sample as its own run
+- [x] Check the community notebooks' workflows for the same shape: `crop_variant_discovery` in `variant-recalibration/crop-gmm.py` has it, for `preprocess_crop_sample`, and a fix is in progress on that repo's `crop-gmm-flatten` branch (its PR 26), not pushed yet. `tepary-bean-resequencing.py` already runs 2 samples at a time, and `clustering-pipeline.py` submits each sample as its own run
 
 ## Verification recipe: germline fan-out
 
