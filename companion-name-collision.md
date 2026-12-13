@@ -1,8 +1,9 @@
 ---
 title: companion-name-collision
-status: doing
+status: review
 priority: high
 created: 2026-12-12
+pr: 239
 ---
 
 A companion whose bytes are already stored under another file name comes back under that first name, so the tool that needs it beside its parent can't find it.
