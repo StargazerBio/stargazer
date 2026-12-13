@@ -20,8 +20,10 @@ This is where the migration is decided: compare the converted task with today's 
 
 ### Piece 2: store a file that's already in the store
 
-- [ ] `Asset.store()` takes a `File` as well as a `Path`, for the asset and for `companions`. A `File` is streamed through `CidBuilder`, then indexed where it is with `StorageClient.adopt()`
-- [ ] Read ahead in parallel ranges and feed the builder in order. One stream measured 58 MiB/s, which is about 30 minutes for a 100 GB BAM. Record what the ranges reach on 1 and 2 CPUs
+- [ ] `Asset.store()` takes a `File` as well as a `Path`, for the asset and for `companions`. A `File` whose hash is its CID is indexed where it is with `StorageClient.adopt()`, and its bytes aren't read
+- [ ] A static `linux/amd64` program that prints a file's CID, staged beside the inputs and run on each output after the tool. The prototype is 119 lines of Go on its standard library, 1.8 MB, and matched `compute_cid` on 12 of 12 sizes, at and around every boundary (one leaf, one node, two and three levels). It works in any image with `sh`
+- [ ] Its source and build live in the repo, and CI builds it into the package. The first run that needs it stores it in the user's store, and later ones sign a link to that copy
+- [ ] A unit test that the program and `compute_cid` agree, on those sizes
 
 ### Piece 3: `run_tool`
 
@@ -60,6 +62,7 @@ flyte.TaskEnvironment.from_task(name, task)   # a task built in a task needs an 
 
 Anywhere else: `fetch()` each asset, put outputs under `temp_dir()`, and `run()` the same list.
 
+- [ ] On success the guard also runs the CID program on each output. The CIDs come back as a small output, and each `File` is returned with its CID as its hash
 - [ ] Two different files with one name can't share `/var/inputs`: raise, naming both. The same CID twice is fine
 - [ ] An asset with no CID can't be staged on the cluster: raise
 - [ ] `outputs` is what's collected, and `Output` is only a path, so a prefix (`bwa index -p`) or an index the tool writes on its own needs no special case
@@ -112,9 +115,135 @@ TOOL-RUNNER: the converted task on the tenant, as a test account.
 1. Run `haplotype_caller` on the TP53 alignment and reference. Passes: 2429 records, identical to the same call on `main`; the GVCF and its index are in the index, and `fetch()` in another pod brings both.
 2. Run it on an alignment whose reference has no `.dict`. Passes: the parent's error holds GATK's own message, not "file not found at path".
 3. Read the container pod's environment. Passes: no `PINATA_JWT` and no API key.
-4. A BAM of 50 GB or more through `main` and the branch. Record wall time, the wrapper's share of it, and peak disk.
+4. A BAM of 50 GB or more through `main` and the branch. Record wall time, the hashing's share of it, and peak disk.
 5. The same notebook cell **On this machine**, in a hosted pod whose header lists the tools.
 
 **Decide:** go on if step 4's added time is small beside the tool's own.
+
+## The CID program's prototype
+
+Built with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w"`, Go 1.25.
+
+```go
+// cid prints the CIDv1 of each file named: raw 256 KiB leaves, a balanced
+// dag-pb tree of 174 links, sha2-256, as stargazer.utils.cid computes it.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+)
+
+const chunk, maxLinks = 256 * 1024, 174
+
+type node struct {
+	cid         []byte
+	tsize, size uint64
+}
+
+func cid(codec byte, block []byte) []byte {
+	h := sha256.Sum256(block)
+	return append([]byte{1, codec, 0x12, 0x20}, h[:]...)
+}
+func num(b []byte, field int, v uint64) []byte {
+	return binary.AppendUvarint(binary.AppendUvarint(b, uint64(field<<3)), v)
+}
+func bytesField(b []byte, field int, p []byte) []byte {
+	return append(binary.AppendUvarint(binary.AppendUvarint(b, uint64(field<<3|2)), uint64(len(p))), p...)
+}
+func parent(kids []node) node {
+	var block, sizes []byte
+	var n node
+	for _, k := range kids {
+		link := num(bytesField(bytesField(nil, 1, k.cid), 2, nil), 3, k.tsize)
+		block = bytesField(block, 2, link)
+		sizes = num(sizes, 4, k.size)
+		n.size += k.size
+		n.tsize += k.tsize
+	}
+	block = bytesField(block, 1, append(num(num(nil, 1, 2), 3, n.size), sizes...))
+	n.tsize += uint64(len(block))
+	n.cid = cid(0x70, block)
+	return n
+}
+func sum(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	count := (st.Size() + chunk - 1) / chunk
+	if count == 0 {
+		count = 1
+	}
+	level := make([]node, count)
+	const batch = 32
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var next int64
+	var bad error
+	for w := 0; w < runtime.GOMAXPROCS(0); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			buf := make([]byte, batch*chunk)
+			for {
+				mu.Lock()
+				i := next
+				next += batch
+				stop := bad != nil
+				mu.Unlock()
+				if stop || i >= count {
+					return
+				}
+				want := min(int64(len(buf)), st.Size()-i*chunk)
+				if _, err := io.ReadFull(io.NewSectionReader(f, i*chunk, want), buf[:want]); err != nil {
+					mu.Lock()
+					bad = err
+					mu.Unlock()
+					return
+				}
+				for j := int64(0); j == 0 || j*chunk < want; j++ {
+					b := buf[j*chunk : min((j+1)*chunk, want)]
+					level[i+j] = node{cid(0x55, b), uint64(len(b)), uint64(len(b))}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if bad != nil {
+		return "", bad
+	}
+	for len(level) > 1 {
+		var up []node
+		for i := 0; i < len(level); i += maxLinks {
+			up = append(up, parent(level[i:min(i+maxLinks, len(level))]))
+		}
+		level = up
+	}
+	return "b" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(level[0].cid)), nil
+}
+func main() {
+	for _, p := range os.Args[1:] {
+		c, err := sum(p)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "cid:", err)
+			os.Exit(1)
+		}
+		fmt.Println(c)
+	}
+}
+```
 
 Related: [[board]], [[container-tasks]], [[copilot-user-role]], [[incremental-cid]], [[run-modes]], [[flyte-io]], [[flyte-errors]]

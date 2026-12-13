@@ -15,7 +15,7 @@ Feasible, with one blocker and a moderate change to the SDK. Task names, signatu
 
 **Blocked until the file access is settled.** Flyte stages a container task's files with its copilot containers, and they don't run as the user's role, so they can't read or write the user's bucket. Nothing below ships until [[copilot-user-role]] is settled. Signed links for inputs and a write-only grant for outputs would settle it without Union.
 
-**The gate after the first task.** [[container-tool-runner]] converts `haplotype_caller` alone and measures it against today's. Go on only if the gains below hold up against the extra read of every output.
+**The gate after the first task.** [[container-tool-runner]] converts `haplotype_caller` alone and measures it against today's. Go on only if the whole task is no slower at whole-genome size.
 
 ### What it buys
 
@@ -27,7 +27,7 @@ Feasible, with one blocker and a moderate change to the SDK. Task names, signatu
 
 ### What it costs
 
-- **Every output is read once more.** The copilot uploads the file, then the wrapper streams it back to compute its CID. Today one pod hashes it on local disk.
+- **A second implementation of the CID.** Stock images have no SDK, so each output is hashed in the tool's container by a small static program staged with the inputs. No pod reads an output back. A unit test holds the program equal to `compute_cid`.
 - **Two ways to run a tool.** On the cluster it's a container. On this machine it stays a subprocess in the kernel (decided in [[run-modes]]: no docker there). One helper hides the split.
 - **Tool versions in two places**: the image tag, and `gatk_env`'s header, which the tasks tier and local runs still use. A unit test holds them equal.
 - **One more action when a tool is run on its own**, from the MCP server or a notebook's `dispatch`: the task, and the container it starts. Something has to hold the typed assets and index the output, and no workflow is there to do it. Inside a workflow there's no such layer.
@@ -46,7 +46,8 @@ flyte 2.15.0, on the tenant and in Flyte's local mode, with the TP53 fixtures. "
 | Do companions land beside their file? | Yes, when each input's key is the filename (`inputs={"GRCh38.fa": File, "GRCh38.fa.fai": File, "GRCh38.dict": File}`) |
 | Public files from an `https` URI? | Staged on the cluster. Refused in Flyte's local mode, which tries to mount the URL |
 | Files over 5 GiB? | A 6 GiB output took 97 s as a whole action (generating it included), and a 6 GiB input 159 s |
-| CID of a stored 6 GiB file? | 106 s on 1 CPU (about 58 MiB/s, one stream), 170 MiB peak memory |
+| CID of a stored 6 GiB file, streamed back? | 106 s on 1 CPU (about 58 MiB/s, one stream), 170 MiB peak memory. Not done: see the next row |
+| CID of a 6 GiB file where it was written? | 72 s as today (`compute_cid` in the tool's pod), 49 s with the static program in a stock samtools container, the same CID. 4 CPUs were no faster than 1, so the disk sets the pace (about 125 MiB/s). One run each |
 | Server-side copy of 6 GiB? | Failed through Flyte's storage layer. `StorageClient.adopt()` needs no copy |
 | Cache on content? | Same hashes at different URIs hit |
 | In a per-user project? | Copilot gets 403 on the user's bucket, as `userflyterole` |
@@ -67,15 +68,15 @@ Shown later the same day in `u-pryce`: a workflow signed a link to a file in the
 ```mermaid
 flowchart LR
   W[workflow or wrapper task: assets, companions, checks] -->|Files by reference, hash = CID| T[container task: stock image, one command]
-  T -->|Files in the user's raw data| W
-  W -->|stream for the CID, adopt in place, index| S[(store and index)]
+  T -->|Files in the user's raw data, and their CIDs| W
+  W -->|adopt in place, index| S[(store and index)]
 ```
 
 - **The public task stays a Python task** (`@gatk_env.task`, typed assets in and out). Only its middle changes, from `fetch` + `run` + `store(path)` to `run_tool(...)` + `store(file)`. The registry reads `.func` and its type hints, which a bare `ContainerTask` doesn't have, so replacing the tasks outright would break the MCP server and dispatch.
 - **A task that calls it runs it in its own pod.** The command-line tasks live on an environment whose tasks run in the caller's pod when another task calls them, and as an ordinary action when they're the run itself. Flyte picks the class from the environment's `plugin_config`, its supported extension point. So `await sort_sam(...)` in any workflow, a notebook's included, starts the container and nothing else, and nobody has to remember `.forward()`.
 - **The container task is built per call**, with the command's real values, so the lists and flags stay ordinary Python.
 - **Not `flyte.extras.shell`.** It sends the tool's stdout and stderr to files, so a failure on the cluster would show neither (read in source), and its inputs use `NAMED_DIR`.
-- **Outputs are adopted where copilot wrote them.** A project's raw data is already in the user's own bucket, which expires only noncurrent versions, and `adopt()` indexes a file in place.
+- **Outputs are adopted where copilot wrote them.** A project's raw data is already in the user's own bucket, which expires only noncurrent versions, and `adopt()` indexes a file in place. The workflow handles names, CIDs and index rows, never an output's bytes.
 
 ## Order
 
