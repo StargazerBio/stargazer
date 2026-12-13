@@ -46,20 +46,20 @@ async def echo_all(reads: list[R1]) -> str:
 
 @probe_env.task
 async def make_file(name: str) -> R1:
-    """Write a new file for every run and return it as a stored read."""
-    path = OUT_DIR[0] / f"{name}-{len(RUNS)}.txt"
-    path.write_text(name)
+    """Store a file with new bytes for every run, as a tool that writes a date does."""
     RUNS.append(name)
-    return R1(cid=f"cid-{name}", path=File(path=str(path)), sample_id=name)
+    path = OUT_DIR[0] / f"{name}.txt"
+    path.write_text(f"{name} {len(RUNS)}")
+    return await R1.store(path, sample_id=name)
 
 
 @probe_env.task
 async def make_same_file(name: str) -> R1:
-    """Write the same file on every run, as a tool with stable output does."""
+    """Store the same file on every run, as a tool with stable output does."""
+    RUNS.append(name)
     path = OUT_DIR[0] / f"{name}.txt"
     path.write_text(name)
-    RUNS.append(name)
-    return R1(cid=f"cid-{name}", path=File(path=str(path)), sample_id=name)
+    return await R1.store(path, sample_id=name)
 
 
 @probe_env.task

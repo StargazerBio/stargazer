@@ -15,6 +15,7 @@ from flyte._cache.cache import VersionParameters
 from flyte.io import File
 
 import stargazer
+import stargazer.utils.storage as _storage
 from stargazer.assets import R1, Asset
 from stargazer.caching import (
     VerifiedOutputsTask,
@@ -168,6 +169,7 @@ def tree(tmp_path):
     (domain / "env.py.pixi.lock").write_text("lock 1\n")
     module = domain / "module.py"
     module.write_text("def task(): ...\n")
+    (domain / "shared.py").write_text("flags = 1\n")
 
     def version(salt: str = "") -> str:
         import importlib.util
@@ -175,7 +177,7 @@ def tree(tmp_path):
         spec = importlib.util.spec_from_file_location("module", module)
         loaded = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(loaded)
-        cache = dataclasses.replace(task_cache(env, package_root=package), salt=salt)
+        cache = dataclasses.replace(task_cache(env), salt=salt)
         return cache.get_version(VersionParameters(func=loaded.task))
 
     version.package = package
@@ -218,6 +220,27 @@ def test_version_follows_the_task_module_and_env(tree):
     assert tree() != after_module
 
 
+def test_version_follows_a_module_beside_the_task(tree):
+    """A body two tasks share, in a module of its own, is their code too."""
+    before = tree()
+    (tree.domain / "shared.py").write_text("flags = 2\n")
+    assert tree() != before
+
+
+def test_a_pods_partial_bundle_gives_the_submitters_version(
+    tree, tmp_path, monkeypatch
+):
+    """Flyte ships a checkout's loaded modules alone; the image holds the package."""
+    submitted = tree()
+    installed = tmp_path / "site-packages" / "stargazer"
+    shutil.copytree(tree.package, installed)
+    (tree.domain / "env.py.pixi.lock").unlink()
+    (tree.domain / "shared.py").unlink()
+    (tree.package / "utils" / "pinata.py").unlink()
+    monkeypatch.setattr("stargazer.caching._installed_package", lambda: installed)
+    assert tree() == submitted
+
+
 def test_version_ignores_where_the_tree_is(tree, tmp_path):
     """A checkout and an installed package at other paths agree."""
     moved = tmp_path / "elsewhere"
@@ -229,7 +252,7 @@ def test_version_ignores_where_the_tree_is(tree, tmp_path):
     spec = importlib.util.spec_from_file_location("module", module)
     loaded = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loaded)
-    cache = task_cache(other / "tasks" / "d" / "env.py", package_root=other)
+    cache = task_cache(other / "tasks" / "d" / "env.py")
     assert cache.get_version(VersionParameters(func=loaded.task)) == tree()
 
 
@@ -252,12 +275,12 @@ def test_version_follows_owner_store_and_salt(tree, monkeypatch):
 async def test_hit_whose_file_was_deleted_runs_again_and_is_then_cached():
     """A result that points at a deleted file runs again; the rerun is what hits next."""
     first = await run(probe.make_file_flow, name="a")
-    assert Path(first).read_text() == "a"
+    assert Path(first).read_text() == "a 1"
     Path(first).unlink()
 
     second = await run(probe.make_file_flow, name="a")
     assert second != first
-    assert Path(second).read_text() == "a"
+    assert Path(second).read_text() == "a 2"
     assert probe.RUNS == ["a", "a"]
 
     third = await run(probe.make_file_flow, name="a")
@@ -272,7 +295,7 @@ async def test_deleted_again_after_the_rerun_runs_again():
     second = await run(probe.make_file_flow, name="a")
     Path(second).unlink()
     third = await run(probe.make_file_flow, name="a")
-    assert Path(third).read_text() == "a"
+    assert Path(third).read_text() == "a 3"
     assert probe.RUNS == ["a", "a", "a"]
 
 
@@ -289,7 +312,20 @@ async def test_fresh_run_returning_a_missing_file_raises():
     """A task that returns a file that isn't there fails instead of looping."""
     with pytest.raises(Exception, match="never.txt"):
         await run(probe.make_lost_file_flow, name="x")
-    assert 1 <= len(probe.RUNS) <= 10
+    assert probe.RUNS == ["x"] * 3
+
+
+async def test_hit_whose_index_row_is_gone_runs_again():
+    """A result still in the store but not in the index can't be found, so it's made again."""
+    path = await run(probe.make_same_file_flow, name="s")
+    client = _storage.get_client()
+    [row] = await client.query({"sample_id": "s"})
+    await client.index.delete(row["cid"])
+    assert Path(path).exists()
+
+    assert await run(probe.make_same_file_flow, name="s") == path
+    assert [r["cid"] for r in await client.query({"sample_id": "s"})] == [row["cid"]]
+    assert probe.RUNS == ["s", "s"]
 
 
 async def test_uncached_task_returns_what_it_returns():
@@ -348,8 +384,8 @@ def test_fresh_run_options_by_where_a_task_runs():
 async def test_a_task_called_outside_a_run_just_runs():
     """Called directly, as the tasks tier and notebooks do, a cached task runs its body."""
     made = await probe.make_file("direct")
-    assert made.cid == "cid-direct"
-    assert Path(made.path.path).read_text() == "direct"
+    assert made.cid.startswith("bafkrei")
+    assert Path(made.path.path).read_text() == "direct 1"
     assert await probe.echo(read=read(), label="x") == "s1/x"
     assert probe.RUNS == ["direct", "s1"]
 

@@ -158,15 +158,14 @@ async def dispatch(
         notebook = os.environ.get("SG_NOTEBOOK_PATH")
         if notebook:
             labels["stargazer-notebook"] = Path(notebook).stem[:63]
+        options = {"mode": "remote", "labels": labels, **fresh_run(task, "remote")}
         prior = await _newest_run(key)
         if prior is None:
-            runner = flyte.with_runcontext(
-                mode="remote", labels=labels, **fresh_run(task, "remote")
-            )
-            run = await runner.run.aio(task, **inputs)
+            run = await flyte.with_runcontext(**options).run.aio(task, **inputs)
         elif prior.phase in _FAILED:
-            runner = flyte.with_runcontext(mode="remote", labels=labels)
-            run = await runner.rerun.aio(prior.name, recover=True)
+            run = await flyte.with_runcontext(**options).rerun.aio(
+                prior.name, recover=True
+            )
         else:
             run = prior
     mo.output.append(mo.md(f"[View workflow run]({run.url})"))

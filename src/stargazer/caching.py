@@ -6,17 +6,17 @@ Flyte keys a task's result on its inputs, its name and a version.
 what a result depends on beyond the inputs, so a change to any of it runs the
 task again. Inputs are keyed on content by `stargazer.assets.transformer`.
 
-A cached result names stored files, and a file can be deleted after the run
+A cached result names stored assets, and an asset can be deleted after the run
 that made it. A task of an environment with `plugin_config=VerifyOutputs()`
-checks each stored file its result names, and when one is gone, runs again
-rather than hand the caller a path that no longer exists.
+checks that each asset its result names is still stored, and when one is gone,
+runs again rather than hand the caller something it can't find or open.
 
 `cache_enabled()` and `fresh_run()` serve the surfaces that run a single task
 for a user: such a run starts from the task itself and doesn't go through the
 check, so it asks Flyte for a run that doesn't reuse a stored result.
 
 This module sits at the package root, beside `config` and `images`, which
-tasks already import; it imports the asset layer and nothing above it, so
+tasks already import; it imports the storage layer and nothing above it, so
 environments (`tasks/<domain>/env.py`) and the surfaces (the notebooks'
 `dispatch`, the MCP server) can all use it.
 
@@ -30,18 +30,21 @@ import inspect
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any, Literal
 
 import flyte
+
+# Flyte exports neither the policy's parameters nor the base task class, so a
+# release within the pinned range could move them.
 from flyte._cache.cache import Cache, VersionParameters, cache_from_request
 from flyte._context import internal_ctx
 from flyte._task import AsyncFunctionTaskTemplate
 from flyte.extend import TaskPluginRegistry
 
+import stargazer.utils.storage as _storage
 from stargazer.assets.asset import Asset
-
-PACKAGE_ROOT = Path(__file__).resolve().parent
 
 # The package folders every task's behavior depends on: what an asset is and
 # the helpers that store, find and read it.
@@ -52,22 +55,32 @@ _HELPER_FOLDERS = ("assets", "utils")
 MAX_STALE_RESULTS = 5
 
 
+def _installed_package() -> Path | None:
+    """The `stargazer` package in site-packages, None in an editable checkout."""
+    package = Path(distribution("stargazer-bio").locate_file("stargazer"))
+    return package if package.is_dir() else None
+
+
 @dataclass
 class SourceVersion:
     """A cache policy: the version of everything a task's result depends on besides its inputs.
 
-    It hashes the source of the task's own module, every Python file under the
-    package's `assets/` and `utils/`, the domain's `env.py` and its lock (the
-    tools and libraries the task runs on), the store root and owner in effect
-    when the version is computed, and the cache's salt. Files are read from the
-    installed package and named relative to it, so a checkout on the submitter
-    and the same source installed in a pod give the same version wherever each
-    sits on disk. It isn't Flyte's image: a pod names its image by release and
+    It hashes every module in the folder the task is in (tasks share bodies
+    there), every module under the package's `assets/` and `utils/`, the
+    domain's `env.py` and its lock (the tools and libraries the task runs on),
+    the store root and owner in effect when the version is computed, and the
+    cache's salt. It isn't Flyte's image: a pod names its image by release and
     a checkout by its source, so those would never agree.
+
+    The submitter and the pods have to compute the same version. A checkout's
+    run ships only the modules the submitter had loaded, without the lock,
+    and a pod imports that partial copy. So files are read from the package
+    installed in the pod's image, which is built from the same source, and
+    are named relative to the package. A submitter in a checkout has no
+    installed copy and reads its own.
     """
 
     env_file: Path
-    package_root: Path = PACKAGE_ROOT
 
     def get_version(self, salt: str, params: VersionParameters) -> str:
         """The hex digest for a task of `params.func` under `salt`."""
@@ -78,17 +91,19 @@ class SourceVersion:
             digest.update(f"{label}:{len(data)}:".encode())
             digest.update(data)
 
-        module = inspect.getsourcefile(params.func) if params.func else None
-        if module:
-            add("module", Path(module).read_bytes())
-        for folder in _HELPER_FOLDERS:
-            root = self.package_root / folder
-            for source in sorted(root.rglob("*.py")):
-                add(
-                    f"{folder}/{source.relative_to(root).as_posix()}",
-                    source.read_bytes(),
-                )
-        env = Path(self.env_file)
+        # `<package>/tasks/<domain>/env.py`
+        loaded = self.env_file.parents[2]
+        package = _installed_package() or loaded
+        folders = list(_HELPER_FOLDERS)
+        module = Path(inspect.getsourcefile(params.func))
+        if module.is_relative_to(loaded):
+            folders.append(module.parent.relative_to(loaded).as_posix())
+        else:
+            add("module", module.read_bytes())
+        for folder in folders:
+            for source in sorted((package / folder).rglob("*.py")):
+                add(source.relative_to(package).as_posix(), source.read_bytes())
+        env = package / self.env_file.relative_to(loaded)
         add("env", env.read_bytes())
         add("lock", env.with_name(f"{env.name}.pixi.lock").read_bytes())
         add("store", os.environ.get("STARGAZER_STORE_ROOT", "").encode())
@@ -97,18 +112,12 @@ class SourceVersion:
         return digest.hexdigest()
 
 
-def task_cache(env_file: str | Path, package_root: Path = PACKAGE_ROOT) -> Cache:
+def task_cache(env_file: str | Path) -> Cache:
     """The cache for a domain's tasks, from its `env.py` (its `__file__`).
 
-    Results are reused while the inputs and the `SourceVersion` of the task's
-    module, the package's helpers, the domain's `env.py` and lock, the store
-    and the owner are all unchanged. `package_root` is the installed package;
-    it differs only where a test hands in a copy.
+    Results are reused while the inputs and the `SourceVersion` are unchanged.
     """
-    return Cache(
-        behavior="auto",
-        policies=[SourceVersion(Path(env_file), Path(package_root))],
-    )
+    return Cache(behavior="auto", policies=[SourceVersion(Path(env_file))])
 
 
 def cache_enabled(task: flyte.TaskTemplate) -> bool:
@@ -144,33 +153,41 @@ def _assets(value: Any) -> Iterator[Asset]:
 
 
 async def _missing(result: Any) -> list[Asset]:
-    """The stored assets in `result` whose file is gone.
+    """The assets in `result` that are no longer stored: no file, or no index row.
 
     An asset with no CID was never stored, and a gateway URL isn't ours to
     check.
     """
-    checked = {
-        a.path.path: a
+    client = _storage.get_client()
+
+    async def stored(asset: Asset) -> bool:
+        """Whether the index still has the asset and its file is there."""
+        return await client.index.get(
+            asset.cid
+        ) is not None and await flyte.storage.exists(asset.path.path)
+
+    assets = [
+        a
         for a in _assets(result)
         if a.cid and a.path and not a.path.path.startswith(("http://", "https://"))
-    }
-    found = await asyncio.gather(*(flyte.storage.exists(p) for p in checked))
-    return [a for a, here in zip(checked.values(), found) if not here]
+    ]
+    found = await asyncio.gather(*(stored(a) for a in assets))
+    return [a for a, here in zip(assets, found) if not here]
 
 
 @dataclass
 class VerifyOutputs:
-    """Environment config (`plugin_config=`): its tasks check the files their results name."""
+    """Environment config (`plugin_config=`): its tasks check that what their results name is still stored."""
 
 
 class VerifiedOutputsTask(AsyncFunctionTaskTemplate):
-    """A task that doesn't return a stored file that is gone.
+    """A task that doesn't return a stored asset that is gone.
 
     After a call with the cache on, it checks every asset in the result (one,
     a list or a tuple) that has a CID and a path that isn't a gateway URL. When
-    any file is gone it calls again with their CIDs in the cache's salt, which
+    any of them is gone it calls again with their CIDs in the cache's salt, which
     makes a new key, so the task runs and the result is cached under it; the
-    next call's cached result is found gone, the salted one exists, and it's
+    next call's cached result is found gone, the salted one is stored, and it's
     returned. When the salted result names the same gone files, the task makes
     the same bytes every time, so it runs with the cache off, which puts the
     file back where the stored results name it. A run with the cache off that
@@ -187,7 +204,7 @@ class VerifiedOutputsTask(AsyncFunctionTaskTemplate):
         return cache_enabled(self) and ctx.is_task_context() and not ctx.is_in_trace()
 
     async def _verified(self, call, args: tuple, kwargs: dict) -> Any:
-        """`call` the task until every file its result names exists."""
+        """`call` the task until every asset its result names is stored."""
         base = cache_from_request(self.cache)
         task: AsyncFunctionTaskTemplate = self
         gone: list[str] = []

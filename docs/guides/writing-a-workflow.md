@@ -52,7 +52,7 @@ Test a workflow end to end where its tasks run. A GATK workflow needs a cluster,
 
 ## 5. When a Step Runs Again
 
-A task's result is reused when its inputs are the same content, so running a workflow again after a sample is added runs only that sample's tasks and the steps that gather across samples. A step runs again when an input's file or its declared fields (`sample_id`, `duplicates_marked`) change, when the task's module, the package's `assets/` and `utils/` helpers or its domain's `env.py` and lock change, or when the store or owner changes. A note added to a stored file's metadata doesn't, and neither does where its bytes are kept.
+A task's result is reused when its inputs are the same content, so running a workflow again after a sample is added runs only that sample's tasks and the steps that gather across samples. A step runs again when an input's file or its declared fields (`sample_id`, `duplicates_marked`) change, when a module in the task's folder, the package's `assets/` and `utils/` helpers or its domain's `env.py` and lock change, or when the store or owner changes. A note added to a stored file's metadata doesn't, and neither does where its bytes are kept.
 
 To run every step again, ask for it when you start the run:
 
@@ -62,4 +62,4 @@ flyte.with_runcontext(mode="remote", overwrite_cache=True).run(
 )
 ```
 
-On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A single task started from a notebook (`dispatch`) or through the MCP server's `run_task` runs rather than reuse a stored result. Running the same notebook cell again attaches to its earlier run on the cluster instead of starting another. A step whose stored file was deleted runs again by itself.
+On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A single task started from a notebook (`dispatch`) or through the MCP server's `run_task` runs rather than reuse a stored result. Running the same notebook cell again attaches to its earlier run on the cluster instead of starting another. A step whose result you deleted runs again by itself. If you delete only a result's index, such as a BAM's `.bai`, delete the BAM too, so the step that makes both runs again.
