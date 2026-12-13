@@ -50,6 +50,7 @@ from flyte.models import ActionPhase
 from flyte.remote import Run
 from marimo._runtime.context.types import ContextNotInitializedError
 
+from stargazer.caching import fresh_run
 from stargazer.config import init_flyte
 from stargazer.execution import collect_outputs
 from stargazer.images import _checkout
@@ -113,6 +114,10 @@ async def dispatch(
     timed-out one is recovered with `flyte.rerun(..., recover=True)`, reusing
     its succeeded actions. With no run under the key, the cell submits a new one.
 
+    A single cached task runs again and refreshes its stored result, so the
+    output never names a file that was since deleted; a workflow's steps stay
+    cached.
+
     Set run_name to attach to a remote execution started elsewhere using
     Run.get; omit task inputs when attaching, since the execution keeps its
     original inputs. When it isn't passed, the notebook's `--run-name` CLI arg
@@ -139,7 +144,7 @@ async def dispatch(
         mo.output.append(mo.md(f"[View workflow run]({run.url})"))
         return next(iter((await collect_outputs(run, task)).values()))
     if location.value == "local":
-        runner = flyte.with_runcontext(mode="local")
+        runner = flyte.with_runcontext(mode="local", **fresh_run(task, "local"))
         run = await runner.run.aio(task, **inputs)
         return next(iter((await collect_outputs(run, task, local=True)).values()))
     # A context-scoped override, so samples dispatched together with
@@ -156,7 +161,9 @@ async def dispatch(
             labels["stargazer-notebook"] = Path(notebook).stem[:63]
         prior = await _newest_run(key)
         if prior is None:
-            runner = flyte.with_runcontext(mode="remote", labels=labels)
+            runner = flyte.with_runcontext(
+                mode="remote", labels=labels, **fresh_run(task, "remote")
+            )
             run = await runner.run.aio(task, **inputs)
         elif prior.phase in _FAILED:
             runner = flyte.with_runcontext(mode="remote", labels=labels)

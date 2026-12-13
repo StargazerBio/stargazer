@@ -7,7 +7,12 @@
 ::: stargazer.assets.reads
 ::: stargazer.assets.reference
 ::: stargazer.assets.scrna
+::: stargazer.assets.transformer
 ::: stargazer.assets.variants
+
+## Caching
+
+::: stargazer.caching
 
 ## Config
 

@@ -1,0 +1,220 @@
+"""
+### Task caching: the version a cached result is keyed on, and a check on what it returns.
+
+Flyte keys a task's result on its inputs, its name and a version.
+`task_cache()` is the version a domain's environment sets (`cache=`): it hashes
+what a result depends on beyond the inputs, so a change to any of it runs the
+task again. Inputs are keyed on content by `stargazer.assets.transformer`.
+
+A cached result names stored files, and a file can be deleted after the run
+that made it. A task of an environment with `plugin_config=VerifyOutputs()`
+checks each stored file its result names, and when one is gone, runs again
+rather than hand the caller a path that no longer exists.
+
+`cache_enabled()` and `fresh_run()` serve the surfaces that run a single task
+for a user: such a run starts from the task itself and doesn't go through the
+check, so it asks Flyte for a run that doesn't reuse a stored result.
+
+This module sits at the package root, beside `config` and `images`, which
+tasks already import; it imports the asset layer and nothing above it, so
+environments (`tasks/<domain>/env.py`) and the surfaces (the notebooks'
+`dispatch`, the MCP server) can all use it.
+
+spec: [docs/architecture/tasks.md](../architecture/tasks.md)
+"""
+
+import asyncio
+import dataclasses
+import hashlib
+import inspect
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import flyte
+from flyte._cache.cache import Cache, VersionParameters, cache_from_request
+from flyte._context import internal_ctx
+from flyte._task import AsyncFunctionTaskTemplate
+from flyte.extend import TaskPluginRegistry
+
+from stargazer.assets.asset import Asset
+
+PACKAGE_ROOT = Path(__file__).resolve().parent
+
+# The package folders every task's behavior depends on: what an asset is and
+# the helpers that store, find and read it.
+_HELPER_FOLDERS = ("assets", "utils")
+
+# How many times a task runs again for files that are gone before it raises.
+# A task whose output is the same bytes each time reaches a result stored
+# under each earlier attempt's salt, so every deletion of that file costs one
+# more attempt in the chain.
+MAX_RERUNS = 5
+
+
+@dataclass
+class SourceVersion:
+    """A cache policy: the version of everything a task's result depends on besides its inputs.
+
+    It hashes the source of the task's own module, every Python file under the
+    package's `assets/` and `utils/`, the domain's `env.py` and its lock (the
+    tools and libraries the task runs on), the store root and owner in effect
+    when the version is computed, and the cache's salt. Files are read from the
+    installed package and named relative to it, so a checkout on the submitter
+    and the same source installed in a pod give the same version wherever each
+    sits on disk. It isn't Flyte's image: a pod names its image by release and
+    a checkout by its source, so those would never agree.
+    """
+
+    env_file: Path
+    package_root: Path = PACKAGE_ROOT
+
+    def get_version(self, salt: str, params: VersionParameters) -> str:
+        """The hex digest for a task of `params.func` under `salt`."""
+        digest = hashlib.sha256()
+
+        def add(label: str, data: bytes) -> None:
+            """Fold a labeled, length-framed piece into the hash."""
+            digest.update(f"{label}:{len(data)}:".encode())
+            digest.update(data)
+
+        module = inspect.getsourcefile(params.func) if params.func else None
+        if module:
+            add("module", Path(module).read_bytes())
+        for folder in _HELPER_FOLDERS:
+            root = self.package_root / folder
+            for source in sorted(root.rglob("*.py")):
+                add(
+                    f"{folder}/{source.relative_to(root).as_posix()}",
+                    source.read_bytes(),
+                )
+        env = Path(self.env_file)
+        add("env", env.read_bytes())
+        add("lock", env.with_name(f"{env.name}.pixi.lock").read_bytes())
+        add("store", os.environ.get("STARGAZER_STORE_ROOT", "").encode())
+        add("owner", os.environ.get("STARGAZER_OWNER", "").encode())
+        add("salt", salt.encode())
+        return digest.hexdigest()
+
+
+def task_cache(env_file: str | Path, package_root: Path = PACKAGE_ROOT) -> Cache:
+    """The cache for a domain's tasks, from its `env.py` (its `__file__`).
+
+    Results are reused while the inputs and the `SourceVersion` of the task's
+    module, the package's helpers, the domain's `env.py` and lock, the store
+    and the owner are all unchanged. `package_root` is the installed package;
+    it differs only where a test hands in a copy.
+    """
+    return Cache(
+        behavior="auto",
+        policies=[SourceVersion(Path(env_file), Path(package_root))],
+    )
+
+
+def cache_enabled(task: flyte.TaskTemplate) -> bool:
+    """Whether `task` reuses stored results; a workflow, which queries, doesn't."""
+    return cache_from_request(task.cache).is_enabled()
+
+
+def fresh_run(
+    task: flyte.TaskTemplate, mode: Literal["local", "remote"]
+) -> dict[str, bool]:
+    """The `flyte.with_runcontext()` options for running `task` on its own and not reusing a result.
+
+    A cached task runs and refreshes the stored result on a cluster
+    (`overwrite_cache`). Flyte's local mode reads no such option; its
+    `disable_run_cache` runs the task and leaves the stored result alone, which
+    never returns a deleted file either. A workflow (nothing to refresh) keeps
+    the run as it is, its steps cached.
+    """
+    if not cache_enabled(task):
+        return {}
+    return (
+        {"overwrite_cache": True} if mode == "remote" else {"disable_run_cache": True}
+    )
+
+
+def _assets(value: Any) -> Iterator[Asset]:
+    """The assets in a task result: one, or those in a list or tuple."""
+    if isinstance(value, Asset):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _assets(item)
+
+
+async def _missing(result: Any) -> list[Asset]:
+    """The stored assets in `result` whose file is gone.
+
+    An asset with no CID was never stored, and a gateway URL isn't ours to
+    check.
+    """
+    checked = {
+        a.path.path: a
+        for a in _assets(result)
+        if a.cid and a.path and not a.path.path.startswith(("http://", "https://"))
+    }
+    found = await asyncio.gather(*(flyte.storage.exists(p) for p in checked))
+    return [a for a, here in zip(checked.values(), found) if not here]
+
+
+@dataclass
+class VerifyOutputs:
+    """Environment config (`plugin_config=`): its tasks check the files their results name."""
+
+
+class VerifiedOutputsTask(AsyncFunctionTaskTemplate):
+    """A task that doesn't return a stored file that is gone.
+
+    After a call with the cache on, it checks every asset in the result (one,
+    a list or a tuple) that has a CID and a path that isn't a gateway URL. When
+    any file is gone it calls again with their CIDs in the cache's salt, which
+    makes a new key, so the task runs and the result is cached under it; the
+    next call's cached result is found gone, the salted one exists, and it's
+    returned. It stops when every file exists, and raises if a run keeps
+    returning files that aren't there. With the cache off, or outside a run,
+    it is the base class.
+
+    A run whose first step is this task (`flyte.run(task)`) doesn't call
+    through here; the surfaces that do that use `fresh_run()`.
+    """
+
+    def _verifies(self) -> bool:
+        """Whether this call is a cached task call in a run."""
+        ctx = internal_ctx()
+        return cache_enabled(self) and ctx.is_task_context() and not ctx.is_in_trace()
+
+    async def _verified(self, call, args: tuple, kwargs: dict) -> Any:
+        """`call` the task until every file its result names exists."""
+        base = cache_from_request(self.cache)
+        task: AsyncFunctionTaskTemplate = self
+        gone: list[str] = []
+        for _ in range(MAX_RERUNS + 1):
+            result = await call(task, *args, **kwargs)
+            missing = await _missing(result)
+            if not missing:
+                return result
+            gone.append(",".join(sorted(a.cid for a in missing)))
+            salted = dataclasses.replace(base, salt="|".join([base.salt, *gone]))
+            task = self.override(cache=salted)
+        raise RuntimeError(
+            f"{self.short_name} returned files that aren't stored, even after "
+            f"{MAX_RERUNS} runs: {sorted(a.path.path for a in missing)}"
+        )
+
+    def __call__(self, *args, **kwargs):
+        """Call the task, checking its result's files when its cache is on."""
+        if not self._verifies():
+            return super().__call__(*args, **kwargs)
+        return self._verified(AsyncFunctionTaskTemplate.__call__, args, kwargs)
+
+    async def aio(self, *args, **kwargs):
+        """`__call__`, awaited."""
+        if not self._verifies():
+            return await super().aio(*args, **kwargs)
+        return await self._verified(AsyncFunctionTaskTemplate.aio, args, kwargs)
+
+
+TaskPluginRegistry.register(VerifyOutputs, VerifiedOutputsTask)

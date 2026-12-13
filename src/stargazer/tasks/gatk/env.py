@@ -29,6 +29,7 @@ spec: [docs/architecture/configuration.md](../architecture/configuration.md)
 
 import flyte
 
+from stargazer.caching import VerifyOutputs, task_cache
 from stargazer.config import STARGAZER_ENV_VARS, STARGAZER_SECRETS
 from stargazer.images import task_image
 
@@ -36,6 +37,9 @@ gatk_env = flyte.TaskEnvironment(
     name="gatk",
     description="GATK, BWA, and samtools alignment and variant-calling workloads",
     image=task_image(__file__),
+    # A workflow queries, so it says cache="disable" on its own decorator.
+    cache=task_cache(__file__),
+    plugin_config=VerifyOutputs(),
     # A 1Gi request: the germline workflow holds three gatk_env pods at once
     # (workflow, prepare_reference or preprocess_sample, the tool), and three
     # 2Gi requests don't fit the devbox node beside a dashboard.

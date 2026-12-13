@@ -31,9 +31,16 @@ async def test_mcp_execution_awaits_and_restores_typed_outputs(monkeypatch):
     synchronous.aio = submit
     monkeypatch.setattr(server.flyte, "run", synchronous)
     monkeypatch.setattr(
+        server.flyte,
+        "with_runcontext",
+        lambda **options: SimpleNamespace(run=SimpleNamespace(aio=submit)),
+    )
+    monkeypatch.setattr(
         server, "get_init_config", lambda: SimpleNamespace(client=object())
     )
-    task = SimpleNamespace(native_interface=SimpleNamespace(outputs={"o0": Reference}))
+    task = SimpleNamespace(
+        cache="disable", native_interface=SimpleNamespace(outputs={"o0": Reference})
+    )
     info = TaskInfo("test", "task", "test", [], [], task)
     assert await server._execute(info, {}) == {
         "cid": "cid",

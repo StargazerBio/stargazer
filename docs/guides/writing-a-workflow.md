@@ -18,7 +18,7 @@ from stargazer.tasks.gatk.env import gatk_env
 from stargazer.tasks import bwa_mem2_mem, haplotype_caller, mark_duplicates, sort_sam
 
 
-@gatk_env.task
+@gatk_env.task(cache="disable")
 async def my_pipeline(build: str, sample_id: str) -> Variants:
     """One-line description of the pipeline."""
     ref = await Reference.find(build=build)
@@ -40,6 +40,7 @@ The reference needs its indexes before it can be aligned against; `prepare_refer
 - **Use `asyncio.gather`** for independent tasks that can run in parallel, such as one branch per sample
 - **Bound a fan-out of tasks that call tasks** — a run has a limited number of actions going at once (10 on Stargazer's hosted workspaces), and a task keeps its place while it waits for the tasks it called. Start too many at once and they take every place, so none of their own tasks can start and the run never finishes. Hold an `asyncio.Semaphore` around each call, as `germline_short_variant_discovery` does with 4 samples at a time. A fan-out of tasks that call no others needs no bound: the extra ones queue
 - **Workflows are tasks** — in Flyte v2, there's no separate decorator; decorate with the environment whose image runs the workflow body
+- **Say `cache="disable"`** — a workflow queries the asset graph, so a stored result could be stale; the tasks it calls are cached and run again only where their inputs changed
 
 ## 3. Register in the MCP Server
 
@@ -48,3 +49,17 @@ The MCP registry and the [Catalog](../reference/catalog.md#workflows) list the w
 ## 4. Test
 
 Test a workflow end to end where its tasks run. A GATK workflow needs a cluster, so it's tested on the devbox: `tests/devbox/test_germline.py` seeds a reference and a sample's reads from a pod, runs `germline_short_variant_discovery` the way SDK code submits it, and checks the cohort's VCF from another pod (`pixi run pytest -m devbox`).
+
+## 5. When a Step Runs Again
+
+A task's result is reused when its inputs are the same content, so running a workflow again after a sample is added runs only that sample's tasks and the steps that gather across samples. A step runs again when an input's file or its declared fields (`sample_id`, `duplicates_marked`) change, when the task's module, the package's `assets/` and `utils/` helpers or its domain's `env.py` and lock change, or when the store or owner changes. A note added to a stored file's metadata doesn't, and neither does where its bytes are kept.
+
+To run every step again, ask for it when you start the run:
+
+```python
+flyte.with_runcontext(mode="remote", overwrite_cache=True).run(
+    my_pipeline, build="GRCh38", sample_ids=["s1"]
+)
+```
+
+On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A task run on its own from a notebook (`dispatch`) or through the MCP server's `run_task` always runs, so it never hands back a file that was deleted since. A step whose stored file was deleted runs again by itself.
