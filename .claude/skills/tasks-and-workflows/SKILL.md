@@ -15,11 +15,12 @@ A task wraps one bioinformatics tool and does one thing. A workflow composes tas
 ## Both
 
 1. **Async, on a TaskEnvironment.** Every task and workflow is an `async def` decorated with a `TaskEnvironment` from its domain's `env.py` (`gatk_env` in `tasks/gatk/env.py`, `scrna_env` in `tasks/scrna/env.py`). Resources are set on the environment, shared by every task on it, not per task. The devbox node has ~7.75 GiB allocatable and a workflow's pods must fit together in ~6 GiB (the header of `devbox/setup.sh`).
-2. **Assets for I/O.** Inputs and outputs are `Asset` subclasses from `src/stargazer/assets/`, every field with a default.
-3. **Imports.** `import flyte` and `flyte.io`, never `flytekit`; `from stargazer.<module>`, never relative; no `TYPE_CHECKING` blocks. There is no `@workflow` decorator.
-4. **Paths.** `pathlib.Path` throughout; `run` converts arguments to `str` at the subprocess boundary.
-5. **Docstrings.** The module docstring opens with a `###` heading and ends with a `spec:` line (`docs/architecture/tasks.md` or `workflows.md`). The function docstring says what it does, its args and returns, and for a task the tool's reference URL.
-6. **Exports.** Add it to `__all__` in `src/stargazer/tasks/__init__.py` or `src/stargazer/workflows/__init__.py`, which the MCP registry and the catalog read.
+2. **Caching.** A task is cached through its environment (`task_cache()` in the domain's `env.py`, keyed on its inputs' content), so a task says nothing about it. A workflow queries, so it says `cache="disable"` on its own decorator.
+3. **Assets for I/O.** Inputs and outputs are `Asset` subclasses from `src/stargazer/assets/`, every field with a default.
+4. **Imports.** `import flyte` and `flyte.io`, never `flytekit`; `from stargazer.<module>`, never relative; no `TYPE_CHECKING` blocks. There is no `@workflow` decorator.
+5. **Paths.** `pathlib.Path` throughout; `run` converts arguments to `str` at the subprocess boundary.
+6. **Docstrings.** The module docstring opens with a `###` heading and ends with a `spec:` line (`docs/architecture/tasks.md` or `workflows.md`). The function docstring says what it does, its args and returns, and for a task the tool's reference URL.
+7. **Exports.** Add it to `__all__` in `src/stargazer/tasks/__init__.py` or `src/stargazer/workflows/__init__.py`, which the MCP registry and the catalog read.
 
 ## Tasks
 
@@ -99,7 +100,7 @@ from stargazer.tasks.gatk.env import gatk_env  # or stargazer.tasks.scrna.env's 
 from stargazer.tasks import {task1}, {task2}
 
 
-@gatk_env.task
+@gatk_env.task(cache="disable")
 async def {pipeline_name}(build: str, sample_ids: list[str]) -> list[{OutputType}]:
     """
     {What the pipeline does}.

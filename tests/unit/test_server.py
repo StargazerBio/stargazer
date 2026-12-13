@@ -7,14 +7,19 @@ without the tools it runs. A refusal is a `ToolError`, the one exception whose
 message the MCP server passes on to the client.
 """
 
+from types import SimpleNamespace
+
 import aiohttp
+import flyte
 import pytest
-from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR
+from conftest import GATK_FIXTURES_DIR, GENERAL_FIXTURES_DIR, fake_run
 from mcp.server.mcpserver.exceptions import ToolError
 
 import stargazer.utils.storage as _storage
 from stargazer import server
 from stargazer.assets import R1, Alignment, KnownSites, Reference
+
+_REAL_EXECUTE = server._execute
 
 
 @pytest.fixture(autouse=True)
@@ -205,3 +210,73 @@ class TestRefusalsReachTheClient:
             ToolError, match=rf"{UNKNOWN_CID} isn't in your storage.*403"
         ):
             await server.download_file(UNKNOWN_CID)
+
+
+@pytest.fixture
+def started_runs(monkeypatch):
+    """Run `server._execute` for real, with `flyte.with_runcontext` logging how each run starts.
+
+    Whether a run goes to a cluster follows `client` in Flyte's config, which
+    tests set by patching `server.get_init_config`.
+    """
+    monkeypatch.setattr(server, "_execute", _REAL_EXECUTE)
+    asked = []
+
+    async def wait():
+        """Already finished."""
+
+    async def outputs():
+        """A local run's native outputs."""
+        return SimpleNamespace(named_outputs={"o0": "done"})
+
+    local = SimpleNamespace(
+        wait=SimpleNamespace(aio=wait), outputs=SimpleNamespace(aio=outputs)
+    )
+    remote = fake_run(lambda types: {name: "done" for name in types})
+
+    def with_runcontext(mode=None, **options):
+        """Log the mode and options asked for, and start a finished run."""
+
+        async def submit(task, **kwargs):
+            """Hand back a finished run."""
+            return local if mode == "local" else remote
+
+        asked.append((mode, options))
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", with_runcontext)
+    return asked
+
+
+def _at(monkeypatch, client):
+    """Make `server` see Flyte configured with `client` (None for no cluster)."""
+    monkeypatch.setattr(
+        server, "get_init_config", lambda: SimpleNamespace(client=client)
+    )
+
+
+async def test_run_task_runs_a_cached_task_without_its_stored_result(
+    started_runs, monkeypatch
+):
+    """A cached task asks for a run that doesn't return a stored result: here, one that
+    leaves the cache alone; on a cluster, one that refreshes it."""
+    info = server._registry.get("sort_sam")
+
+    _at(monkeypatch, None)
+    assert await server._execute(info, {}) == "done"
+    _at(monkeypatch, object())
+    await server._execute(info, {})
+
+    assert started_runs == [
+        ("local", {"disable_run_cache": True}),
+        ("remote", {"overwrite_cache": True}),
+    ]
+
+
+async def test_run_workflow_keeps_its_steps_cached(started_runs, monkeypatch):
+    """A workflow runs as it always did: its steps cached, nothing refreshed."""
+    _at(monkeypatch, None)
+
+    await server._execute(server._registry.get("prepare_reference"), {})
+
+    assert started_runs == [("local", {})]

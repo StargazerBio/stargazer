@@ -38,6 +38,7 @@ import stargazer.utils.storage as _storage
 from stargazer import issue_reporting
 from stargazer.assets import build_asset
 from stargazer.assets.asset import Asset, specialize
+from stargazer.caching import fresh_run
 from stargazer.config import configure_logging, init_flyte
 from stargazer.execution import collect_outputs
 from stargazer.marshal import marshal_output
@@ -352,9 +353,16 @@ async def run_workflow(workflow_name: str, inputs: dict) -> dict:
 
 
 async def _execute(info: TaskInfo, kwargs: dict) -> dict:
-    """Run a Flyte task/workflow and return marshalled output."""
+    """Run a Flyte task/workflow and return marshalled output.
+
+    A single cached task runs again and refreshes its stored result, so what
+    it returns never names a file that was since deleted; a workflow's steps
+    stay cached.
+    """
     local = get_init_config().client is None
-    run = await flyte.run.aio(info.task_obj, **kwargs)
+    mode = "local" if local else "remote"
+    runner = flyte.with_runcontext(mode=mode, **fresh_run(info.task_obj, mode))
+    run = await runner.run.aio(info.task_obj, **kwargs)
     named = await collect_outputs(run, info.task_obj, local=local)
     if len(named) == 1:
         result = next(iter(named.values()))

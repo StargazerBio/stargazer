@@ -24,7 +24,7 @@ from stargazer.tasks.gatk.env import gatk_env
 from stargazer.tasks.general.aligner import BWA_MEM2_INDEX_EXTENSIONS
 
 
-@gatk_env.task
+@gatk_env.task(cache="disable")
 async def prepare_reference(build: str) -> Reference:
     """
     Prepare reference genome for alignment and variant calling.
@@ -64,7 +64,7 @@ async def prepare_reference(build: str) -> Reference:
     return ref
 
 
-@gatk_env.task
+@gatk_env.task(cache="disable")
 async def preprocess_sample(
     build: str,
     sample_id: str,

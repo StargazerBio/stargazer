@@ -30,6 +30,7 @@ spec: [docs/architecture/configuration.md](../architecture/configuration.md)
 
 import flyte
 
+from stargazer.caching import VerifyOutputs, task_cache
 from stargazer.config import STARGAZER_ENV_VARS, STARGAZER_SECRETS
 from stargazer.images import task_image
 
@@ -38,6 +39,9 @@ scrna_env = flyte.TaskEnvironment(
     name="scrna",
     description="scanpy-based single-cell RNA analysis; memory-intensive AnnData workloads",
     image=task_image(__file__),
+    # A workflow queries, so it says cache="disable" on its own decorator.
+    cache=task_cache(__file__),
+    plugin_config=VerifyOutputs(),
     resources=flyte.Resources(memory=("2Gi", "6Gi")),
     # For the devbox, whose projects' settings don't reach task pods; a
     # hosted project's settings carry these.

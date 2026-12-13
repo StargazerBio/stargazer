@@ -462,3 +462,65 @@ async def test_run_key_follows_the_task_and_its_inputs(monkeypatch, cluster):
     assert keys[0] == keys[1]
     assert keys[0] != keys[2]
     assert len(keys[0]) == 32
+
+
+def _asked_options(monkeypatch, run):
+    """Patch `flyte.with_runcontext` to log the options each run is started with."""
+    asked = []
+
+    async def submit(task, **inputs):
+        """Hand back `run`."""
+        return run
+
+    def with_runcontext(mode=None, **options):
+        """Log the mode and options asked for."""
+        asked.append((mode, options))
+        return SimpleNamespace(run=SimpleNamespace(aio=submit))
+
+    monkeypatch.setattr(flyte, "with_runcontext", with_runcontext)
+    return asked
+
+
+def _local_run(value):
+    """A finished local run whose one output is `value`."""
+
+    async def wait():
+        """Already finished."""
+
+    async def outputs():
+        """The run's outputs, native as a local run's are."""
+        return SimpleNamespace(named_outputs={"o0": value})
+
+    return SimpleNamespace(
+        wait=SimpleNamespace(aio=wait), outputs=SimpleNamespace(aio=outputs)
+    )
+
+
+async def test_a_cached_task_dispatched_here_runs_without_its_stored_result(
+    monkeypatch,
+):
+    """A cached SDK task runs again on this machine instead of returning a stored result."""
+    asked = _asked_options(monkeypatch, _local_run("done"))
+
+    assert await dispatch(run_location(), samtools_faidx, ref=Reference()) == "done"
+    assert asked == [("local", {"disable_run_cache": True})]
+
+
+async def test_a_cached_task_dispatched_to_the_cluster_refreshes_its_stored_result(
+    monkeypatch, cluster
+):
+    """A cached SDK task on the cluster runs again and refreshes the cache."""
+    asked = _asked_options(monkeypatch, _remote_run("7"))
+
+    await dispatch(cluster, samtools_faidx, ref=Reference())
+    assert [(mode, sorted(options)) for mode, options in asked] == [
+        ("remote", ["labels", "overwrite_cache"])
+    ]
+
+
+async def test_a_task_that_isnt_cached_is_dispatched_as_before(monkeypatch):
+    """A workflow or any uncached task keeps the run as it was."""
+    asked = _asked_options(monkeypatch, _local_run(2))
+
+    assert await dispatch(run_location(), add_one, x=1) == 2
+    assert asked == [("local", {})]
