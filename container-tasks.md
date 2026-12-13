@@ -1,11 +1,13 @@
 ---
 title: container-tasks
 status: later
-priority: normal
+priority: low
 created: 2026-12-12
 ---
 
 Run the command-line tasks' tools as [Flyte container tasks](https://www.union.ai/docs/v2/union/user-guide/tasks/task-programming/container-tasks.md): the tool runs in a stock image (biocontainers) with no SDK in it, and the Stargazer task around it only handles assets. This ticket holds the evaluation, the design and the order of the work. The pieces are the tickets under Order.
+
+**Shelved, 2026-12-12.** It works, but not for what it costs on Union: signed links, a storage grant, a setup container, a second CID program, and two ways to run every tool. Most of the gain comes without it. Re-runs that skip finished work are [[data-aware-caching]], tools are already sized one by one with `.override(resources=...)`, and a workflow can run `preprocess_sample` in its own pod today. Only stock tool images and a tool pod without our keys need container tasks. Pick it up again if Union's copilot comes to run as the project's role, or if one of those two becomes the reason. The tickets under Order stay `later`, with what was measured.
 
 ## Verdict
 

@@ -1,13 +1,12 @@
 ---
 title: container-germline-workflow
 status: later
-priority: normal
+priority: low
 created: 2026-12-12
 blocked_by:
   - container-single-command-tasks
   - container-multi-input-tasks
   - container-alignment-tasks
-  - bound-nested-fanout
 ---
 
 The germline workflows on container tasks, one level deep: the workflow starts every tool's container itself, and no pod only waits for another.

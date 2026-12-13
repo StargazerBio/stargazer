@@ -1,6 +1,6 @@
 ---
 title: data-aware-caching
-status: later
+status: next
 priority: normal
 created: 2026-05-19
 ---
@@ -52,20 +52,18 @@ function's own source.
   own, so one user's cached output, in their private storage, never reaches
   another. Confirm before relying on it.
 
-## With container tasks
+## When a hit's file is gone
 
-If the command-line tasks move to container tasks ([[container-tasks]]), most of this comes with them. Measured 2026-12-12 on flyte 2.15.0: a container task with `cache="auto"` and `File` inputs whose hash is the asset's CID hit again for the same hashes at other URIs. Its version covers the image and the command (read in source), companions are declared inputs, and keyvalues never reach it. So the cache goes on the container task, not on the task around it, and the `scrna` tasks are what's left for the plan below.
+A hit returns the files an earlier run wrote, and those can be gone: a user can delete an asset, and `StorageClient.adopt()` deletes a new file whose CID is already stored. Check the file exists, and run again without the cache when it doesn't.
 
-Two things have to be settled first, since a hit returns the files an earlier run wrote:
-
-- **A cached file can be gone.** `StorageClient.adopt()` deletes a new file whose CID is already stored, and a user can delete an asset. A hit then points at nothing. Check the file exists, and run again without the cache when it doesn't.
-- **A hit must bring its CID.** The CID is an output of the container task itself ([[container-tool-runner]]), so a hit returns it with the file and nothing is read.
+Container tasks would have brought most of this with them, but they're shelved ([[container-tasks]]), so this is built on the Python tasks. One measurement from there carries over: a task with `File` inputs whose hash is the asset's CID hit again for the same hashes at other URIs (flyte 2.15.0, a container task with `cache="auto"`).
 
 ## Pieces
 
 - [ ] Assets carry their CID as the literal's hash when passed to a task.
 - [ ] A cache policy over the function body and the image; `cache=` with it
       on `gatk_env` and `scrna_env`. Workflows keep `cache="disable"`.
+- [ ] A hit whose stored file is gone runs again.
 - [ ] Tasks whose result isn't a function of their inputs (any that query
       or read the clock) opt out.
 - [ ] Docs: how caching works in `docs/architecture/`, and when a task

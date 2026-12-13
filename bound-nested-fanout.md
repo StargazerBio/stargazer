@@ -1,6 +1,6 @@
 ---
 title: bound-nested-fanout
-status: review
+status: done
 priority: high
 created: 2026-12-12
 pr: 238
@@ -45,5 +45,11 @@ Run `germline_short_variant_discovery` on the tenant with 9 or more sample IDs.
 ### Evidence
 
 2026-12-12, run `uqh6xth6972fq4r9m8jp`: succeeded in 3 min 43 s, at most 4 parents and 9 actions at once, 48 records, all 10 samples.
+
+## Outcome
+
+Shipped in #238 (merge `8442a2a`): the germline workflow preprocesses 4 samples at a time, and the guide, spec, wiki and skill say when a fan-out needs a bound. Verified on the tenant with 10 samples, which hung on the old code and finished on the new, and by a unit test that deadlocks without the bound. No comments on the PR.
+
+Left: the crop notebook's fix, on its own repo's `crop-gmm-flatten` branch.
 
 Related: [[board]], [[container-tasks]], [[germline-notebook]], [[project-limits]], [[flyte-concurrency]]

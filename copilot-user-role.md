@@ -1,7 +1,7 @@
 ---
 title: copilot-user-role
 status: later
-priority: high
+priority: low
 created: 2026-12-12
 ---
 
