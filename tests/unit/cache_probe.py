@@ -54,6 +54,15 @@ async def make_file(name: str) -> R1:
 
 
 @probe_env.task
+async def make_same_file(name: str) -> R1:
+    """Write the same file on every run, as a tool with stable output does."""
+    path = OUT_DIR[0] / f"{name}.txt"
+    path.write_text(name)
+    RUNS.append(name)
+    return R1(cid=f"cid-{name}", path=File(path=str(path)), sample_id=name)
+
+
+@probe_env.task
 async def make_lost_file(name: str) -> R1:
     """Return a read whose file was never written."""
     RUNS.append(name)
@@ -83,6 +92,12 @@ async def echo_all_flow(reads: list[R1]) -> str:
 async def make_file_flow(name: str) -> str:
     """Call `make_file` and return where its file is."""
     return (await make_file(name)).path.path
+
+
+@flow_env.task
+async def make_same_file_flow(name: str) -> str:
+    """Call `make_same_file` and return where its file is."""
+    return (await make_same_file(name)).path.path
 
 
 @flow_env.task

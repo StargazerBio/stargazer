@@ -114,9 +114,8 @@ async def dispatch(
     timed-out one is recovered with `flyte.rerun(..., recover=True)`, reusing
     its succeeded actions. With no run under the key, the cell submits a new one.
 
-    A single cached task runs again and refreshes its stored result, so the
-    output never names a file that was since deleted; a workflow's steps stay
-    cached.
+    A new run of a single cached task doesn't reuse a stored result, which
+    could name a file that was since deleted; a workflow's steps stay cached.
 
     Set run_name to attach to a remote execution started elsewhere using
     Run.get; omit task inputs when attaching, since the execution keeps its

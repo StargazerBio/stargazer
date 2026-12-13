@@ -47,11 +47,9 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 # the helpers that store, find and read it.
 _HELPER_FOLDERS = ("assets", "utils")
 
-# How many times a task runs again for files that are gone before it raises.
-# A task whose output is the same bytes each time reaches a result stored
-# under each earlier attempt's salt, so every deletion of that file costs one
-# more attempt in the chain.
-MAX_RERUNS = 5
+# How many stored results may turn out to name gone files before a call stops
+# looking for another one and runs the task.
+MAX_STALE_RESULTS = 5
 
 
 @dataclass
@@ -173,9 +171,11 @@ class VerifiedOutputsTask(AsyncFunctionTaskTemplate):
     any file is gone it calls again with their CIDs in the cache's salt, which
     makes a new key, so the task runs and the result is cached under it; the
     next call's cached result is found gone, the salted one exists, and it's
-    returned. It stops when every file exists, and raises if a run keeps
-    returning files that aren't there. With the cache off, or outside a run,
-    it is the base class.
+    returned. When the salted result names the same gone files, the task makes
+    the same bytes every time, so it runs with the cache off, which puts the
+    file back where the stored results name it. A run with the cache off that
+    still returns a missing file raises. With the environment's cache off, or
+    outside a run, it is the base class.
 
     A run whose first step is this task (`flyte.run(task)`) doesn't call
     through here; the surfaces that do that use `fresh_run()`.
@@ -191,18 +191,23 @@ class VerifiedOutputsTask(AsyncFunctionTaskTemplate):
         base = cache_from_request(self.cache)
         task: AsyncFunctionTaskTemplate = self
         gone: list[str] = []
-        for _ in range(MAX_RERUNS + 1):
+        while True:
             result = await call(task, *args, **kwargs)
             missing = await _missing(result)
             if not missing:
                 return result
-            gone.append(",".join(sorted(a.cid for a in missing)))
+            if not cache_enabled(task):
+                raise RuntimeError(
+                    f"{self.short_name} ran and returned files that aren't stored: "
+                    f"{sorted(a.path.path for a in missing)}"
+                )
+            cids = ",".join(sorted(a.cid for a in missing))
+            if cids in gone or len(gone) == MAX_STALE_RESULTS:
+                task = self.override(cache="disable")
+                continue
+            gone.append(cids)
             salted = dataclasses.replace(base, salt="|".join([base.salt, *gone]))
             task = self.override(cache=salted)
-        raise RuntimeError(
-            f"{self.short_name} returned files that aren't stored, even after "
-            f"{MAX_RERUNS} runs: {sorted(a.path.path for a in missing)}"
-        )
 
     def __call__(self, *args, **kwargs):
         """Call the task, checking its result's files when its cache is on."""

@@ -62,4 +62,4 @@ flyte.with_runcontext(mode="remote", overwrite_cache=True).run(
 )
 ```
 
-On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A task run on its own from a notebook (`dispatch`) or through the MCP server's `run_task` always runs, so it never hands back a file that was deleted since. A step whose stored file was deleted runs again by itself.
+On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A single task started from a notebook (`dispatch`) or through the MCP server's `run_task` runs rather than reuse a stored result. Running the same notebook cell again attaches to its earlier run on the cluster instead of starting another. A step whose stored file was deleted runs again by itself.

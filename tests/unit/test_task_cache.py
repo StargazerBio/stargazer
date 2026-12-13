@@ -276,6 +276,15 @@ async def test_deleted_again_after_the_rerun_runs_again():
     assert probe.RUNS == ["a", "a", "a"]
 
 
+async def test_a_file_that_is_the_same_bytes_each_time_can_be_deleted_any_number_of_times():
+    """Each deletion costs one run, however many came before it."""
+    for _ in range(8):
+        path = Path(await run(probe.make_same_file_flow, name="s"))
+        assert path.read_text() == "s"
+        path.unlink()
+    assert probe.RUNS == ["s"] * 8
+
+
 async def test_fresh_run_returning_a_missing_file_raises():
     """A task that returns a file that isn't there fails instead of looping."""
     with pytest.raises(Exception, match="never.txt"):
