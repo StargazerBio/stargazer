@@ -78,10 +78,12 @@
 ## Utils
 
 ::: stargazer.utils.cid
+::: stargazer.utils.fetch
 ::: stargazer.utils.index
 ::: stargazer.utils.pinata
 ::: stargazer.utils.publisher
 ::: stargazer.utils.query
+::: stargazer.utils.sampling
 ::: stargazer.utils.storage
 ::: stargazer.utils.subprocess
 

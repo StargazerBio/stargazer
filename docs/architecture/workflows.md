@@ -6,7 +6,7 @@ Workflows are tasks that compose other tasks into end-to-end pipelines. In Flyte
 
 - Workflows accept scalar parameters and look up their own inputs, one `find()` per input: the newest stored asset of that type matching every filter, or an error naming what's missing
 - Workflow files live in `src/stargazer/workflows/`, named by analysis type
-- Parallel execution uses `asyncio.gather`
+- Parallel execution uses `asyncio.gather`, bounded when the tasks it starts call tasks of their own: a waiting task counts against its run's limit on concurrent actions, so an unbounded fan-out can leave its children no place to start
 - A workflow, not a task, decides whether work is needed: `prepare_reference` fetches the reference, which brings its companions with it, and builds only the indexes that didn't arrive, so an index built once, by the user or the reference's publisher, is reused
 
 ## Available Workflows

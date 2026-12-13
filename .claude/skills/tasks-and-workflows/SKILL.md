@@ -77,7 +77,7 @@ async def {action}_{tool}(input_data: {InputType}) -> {OutputType}:
 
 - **Where:** one module per pipeline in `src/stargazer/workflows/`, named for the pipeline; related workflows can share a module.
 - **Scalar inputs, asset outputs.** A workflow takes scalars (a build, sample IDs) and looks up its assets, so the MCP server and a test can run it by name. One `Type.find(**filters)` per input: the newest stored asset of that type matching every filter, raising when there's none (`required=False` returns `None`, for an optional input). `find_all()` returns every match; `assemble()` is for queries across types.
-- **Composition.** `await` dependent steps in order; `asyncio.gather()` independent ones, never dependent ones. Break a long pipeline into sub-workflows.
+- **Composition.** `await` dependent steps in order; `asyncio.gather()` independent ones, never dependent ones. Bound the fan-out with an `asyncio.Semaphore` when the gathered tasks call tasks themselves: waiting parents hold the run's action slots. Break a long pipeline into sub-workflows.
 - **Testing:** say which tier can run it end to end (a GATK workflow needs the devbox).
 
 ```python
