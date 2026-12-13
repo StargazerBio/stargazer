@@ -95,3 +95,16 @@ async def make_lost_file_flow(name: str) -> str:
 async def make_lost_file_uncached_flow(name: str) -> str:
     """Call the uncached `make_lost_file_uncached`."""
     return (await make_lost_file_uncached(name)).path.path
+
+
+@probe_env.task
+async def echo_optional(read: R1 | None = None) -> str:
+    """Return the sample of an optional read, noting that the body ran."""
+    RUNS.append("optional")
+    return read.sample_id if read else "none"
+
+
+@flow_env.task
+async def echo_optional_flow(read: R1 | None = None) -> str:
+    """Call `echo_optional` from a parent that isn't cached."""
+    return await echo_optional(read)

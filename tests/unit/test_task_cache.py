@@ -350,3 +350,13 @@ async def test_override_keeps_the_check():
     resized = probe.echo.override(short_name="renamed")
     assert isinstance(resized, VerifiedOutputsTask)
     assert await resized.forward(read=read()) == "s1/"
+
+
+async def test_optional_asset_input_is_cached_whole():
+    """An optional asset (a union) is keyed on all of it, so an unchanged one hits, and
+    an absent one is a call of its own."""
+    assert await run(probe.echo_optional_flow, read=read()) == "s1"
+    assert await run(probe.echo_optional_flow, read=read()) == "s1"
+    assert await run(probe.echo_optional_flow) == "none"
+    assert await run(probe.echo_optional_flow) == "none"
+    assert probe.RUNS == ["optional", "optional"]
