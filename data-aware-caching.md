@@ -1,8 +1,9 @@
 ---
 title: data-aware-caching
-status: doing
+status: review
 priority: normal
 created: 2026-05-19
+pr: 240
 ---
 
 Turn on Flyte's task cache, keyed on what a task's assets contain, so a
@@ -63,13 +64,13 @@ no input carries a hash.
 
 ### Piece 1: assets keyed on content
 
-- [ ] A Flyte type transformer for `Asset`, a subclass of Flyte's dataclass
+- [x] A Flyte type transformer for `Asset`, a subclass of Flyte's dataclass
       one, found through the MRO for every asset type. With a `cid`, the
       literal's `hash` covers the asset key, the CID and the declared fields.
       Declared fields stay in: a task copies `sample_id` onto its output, so a
       corrected one has to re-run it. `path`, extra keyvalues and `_owner`
       stay out.
-- [ ] An asset with no `cid` is a local file that was never stored, and can
+- [x] An asset with no `cid` is a local file that was never stored, and can
       change under the same path. Its `File.hash` is set to the file's content
       CID, and the literal gets no `hash`, so a changed file misses.
 - An optional asset (`R2 | None`) is a union literal, whose nested hash Flyte
@@ -78,42 +79,57 @@ no input carries a hash.
 
 ### Piece 2: the version
 
-- [ ] `task_cache(__file__)`, beside `task_image(__file__)` in a domain's
-      `env.py`. The version hashes the task's own module, `assets/` and
-      `utils/` (the helpers tasks call), the domain's `env.py` and its lock
-      (the tools), and the store root and owner. It isn't Flyte's image: a pod
-      names its image by the release and a checkout by its source, so the two
-      would never agree, and every release would clear the cache.
-- [ ] `cache=` on `gatk_env` and `scrna_env`. Every workflow, `prepare_reference`
+- [x] `task_cache(__file__)`, beside `task_image(__file__)` in a domain's
+      `env.py`. The version hashes every module in the task's folder (the BWA
+      tasks share a body in `aligner.py`), `assets/` and `utils/`, the domain's
+      `env.py` and its lock (the tools), and the store root and owner. The
+      files are read from the package installed in the pod's image: a
+      checkout's run ships only the modules the submitter had loaded, and no
+      lock, so the pod's own copy is partial and differs by submitter. It isn't
+      Flyte's image: a pod names its image by the release and a checkout by its
+      source, so the two would never agree, and every release would clear the
+      cache.
+- [x] `cache=` on `gatk_env` and `scrna_env`. Every workflow, `prepare_reference`
       and `preprocess_sample` included, says `cache="disable"`, since it queries.
 
 ### Piece 3: a hit whose file is gone
 
-- [ ] A task class both environments use, through Flyte's plugin registry.
+- [x] A task class both environments use, through Flyte's plugin registry.
       After a cached call it checks each returned asset's stored file, and when
       one is gone calls again with the missing CIDs as the cache's salt. The
       re-run is cached under that salt. `adopt()` needs nothing: the file it
       deletes is never a task's output.
-- [ ] `dispatch` and the MCP server, asked to run one task rather than a
+- [x] `dispatch` and the MCP server, asked to run one task rather than a
       workflow, run it and refresh the cache (`overwrite_cache=True`), so they
       never hand back a deleted file.
 
 ### Piece 4: docs
 
-- [ ] How caching works in `docs/architecture/`, when a step re-runs and how
+- [x] How caching works in `docs/architecture/`, when a step re-runs and how
       to force one in the guides, the wiki's `flyte-caching`, and the
       `tasks-and-workflows` skill.
 
-## Verification
+## Verification recipe: cached steps
 
-On the devbox, then on Union as the test account:
+A workflow run again runs only the steps whose inputs, code or stored results changed.
 
-- Run `germline_short_variant_discovery` twice with the same samples: the
-  second run's per-sample tasks show as cache hits, and the index gains no
-  rows.
-- Add a sample and run again: only the new sample's tasks and the gather
-  steps run.
-- Edit an unrelated keyvalue on an input and run again: still hits.
-- Change the image (a tool version) and run again: misses.
+### Driving it
 
-Related: [[board]], [[container-tasks]].
+Submit `germline_short_variant_discovery` to the tenant from the checkout, with a reference and samples nothing else uses (seeding and cleanup as in [[bound-nested-fanout]]'s recipe). Read each action's `pb2.status.cache_status` and count the probe's index rows after each run.
+
+- CACHE-REPEAT: the same samples again, from a script that imports more of the SDK first (`stargazer.notebooks.ui`, `stargazer.utils.publisher`). Passes when every tool step hits and no row is added. The extra imports are the point: they change the code bundle.
+- CACHE-ADD: one more sample. Passes when only its steps and `joint_call_gvcfs` run.
+- CACHE-NOTE: an extra keyvalue on a stored R1. Passes when every step hits.
+- CACHE-GONE: delete one step's output, and only the index row of another's. Passes when those steps show a hit and then a miss, and the repeat is all hits.
+- CACHE-CODE: a comment in the domain's `env.py`, or in `tasks/general/aligner.py`. Passes when the steps it covers run.
+
+### Gotchas
+
+- Import the SDK before `flyte.init_from_config`: `stargazer.server` initialises Flyte itself.
+- A rebuilt BAM or VCF gets a new CID, so the steps after it run too.
+
+### Evidence
+
+2026-12-12, all passed; the run names and times are in PR 240. One repeat run had four hits that took 20 to 40 s each to come back, cause unknown.
+
+Related: [[board]], [[container-tasks]], [[cached-result-missing-companion]], [[flyte-caching]]
