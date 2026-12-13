@@ -21,8 +21,9 @@ This is where the migration is decided: compare the converted task with today's 
 ### Piece 2: store a file that's already in the store
 
 - [ ] `Asset.store()` takes a `File` as well as a `Path`, for the asset and for `companions`. A `File` whose hash is its CID is indexed where it is with `StorageClient.adopt()`, and its bytes aren't read
-- [ ] A static `linux/amd64` program that prints a file's CID, staged beside the inputs and run on each output after the tool. The prototype is 119 lines of Go on its standard library, 1.8 MB, and matched `compute_cid` on 12 of 12 sizes, at and around every boundary (one leaf, one node, two and three levels). It works in any image with `sh`
-- [ ] Its source and build live in the repo, and CI builds it into the package. The first run that needs it stores it in the user's store, and later ones sign a link to that copy
+- [ ] A static `linux/amd64` program that prints a file's CID, run on each output after the tool. The prototype is 119 lines of Go on its standard library, 1.8 MB, and matched `compute_cid` on 12 of 12 sizes, at and around every boundary (one leaf, one node, two and three levels). It works in any image with `sh`
+- [ ] It reaches the tool's container through the pod, not as an input. `run_tool` gives every container task one `PodTemplate`: a small init container copies the program onto a shared volume, which the tool's container mounts at `/sgtools`. So it isn't in the task's inputs, its signed links or its content cache. Measured on the tenant with BusyBox standing in for the program: the init container ran beside both copilot containers, and a stock samtools container ran the copied program on a staged input, with the right answer
+- [ ] Its source lives in the repo, and CI publishes it as a public image of a few MB, holding the program and a way to copy itself, pinned by digest in `tool.py`
 - [ ] A unit test that the program and `compute_cid` agree, on those sizes
 
 ### Piece 3: `run_tool`

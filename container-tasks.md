@@ -27,7 +27,7 @@ Feasible, with one blocker and a moderate change to the SDK. Task names, signatu
 
 ### What it costs
 
-- **A second implementation of the CID.** Stock images have no SDK, so each output is hashed in the tool's container by a small static program staged with the inputs. No pod reads an output back. A unit test holds the program equal to `compute_cid`.
+- **A second implementation of the CID.** Stock images have no SDK, so each output is hashed in the tool's container by a small static program that the pod's setup puts there ([[container-tool-runner]]). No pod reads an output back. A unit test holds the program equal to `compute_cid`.
 - **Two ways to run a tool.** On the cluster it's a container. On this machine it stays a subprocess in the kernel (decided in [[run-modes]]: no docker there). One helper hides the split.
 - **Tool versions in two places**: the image tag, and `gatk_env`'s header, which the tasks tier and local runs still use. A unit test holds them equal.
 - **One more action when a tool is run on its own**, from the MCP server or a notebook's `dispatch`: the task, and the container it starts. Something has to hold the typed assets and index the output, and no workflow is there to do it. Inside a workflow there's no such layer.

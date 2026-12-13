@@ -20,6 +20,8 @@ Giving the shared role the whole user bucket would unblock container tasks and u
 
 Limits: a link lasts as long as the role session that signed it, at most 1 hour now (`MaxSessionDuration` 3600, up to 12 hours), so a container that waits longer for a node fails its download. The parent signs with a fresh session, not one near its end. Write-only still lets one user's code overwrite another's output if it knows the path, so an output is checked or copied out of `flyte/raw` before it's trusted as an asset. Option 1 below has neither limit, and is still the better end state.
 
+Not tried: the init container [[container-tool-runner]] adds to each pod could also fetch the inputs, with `AWS_ROLE_ARN` set on it to the user's role, which would do away with the signed links. Uploading the same way needs a sidecar that outlives the tool, so more of copilot's job becomes ours.
+
 ## Options from Union
 
 1. **The `default` service account of each `u-*` namespace carries the user's role (recommended).** Every container in the pod then gets it, copilot included. The role's trust policy already names `system:serviceaccount:<project>-<domain>:default`, and its policy already covers the project's run metadata in Union's bucket, where copilot reads inputs and writes outputs. The annotation is Union's: its Terraform and cluster resource templates own it and would undo a change of ours. So this is a request to Union, for a template that fills in the role per project.
