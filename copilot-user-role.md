@@ -29,6 +29,8 @@ Not tried: the init container [[container-tool-runner]] adds to each pod could a
 3. **A Kubernetes `PodTemplate` with a `default-init` container** carrying the variables. Flyte merges it into every init container after adding copilot (read in upstream's `pod_helper.go`; not tested on Union). It needs the same cluster write as option 2, and it's easier to break.
 4. **Union passes a project's environment variables to copilot.** The cleanest for everyone, on Union's schedule. Worth asking for in the same message as option 1.
 
+5. **A patched copilot.** It already reads every output to upload it, so it could work out the CID in the same pass and return it as the file's hash, a field the uploader leaves empty today (read in upstream's `flytecopilot/data/upload.go`, which is open source and in Go, like the CID program's prototype). Run as the user's role, it would also do away with the signed links, the write-only grant and the init container. But one image serves the whole cluster, `public.ecr.aws/unionai/flytecopilot`, set in Union's own operator config, so Union has to run the patch or take it upstream.
+
 ## Plan
 
 - [ ] infra: the write-only grant in `aws/storage.tf`, applied by the user, then the recipe below with a signed input

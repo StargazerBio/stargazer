@@ -61,7 +61,7 @@ task = ContainerTask(
 flyte.TaskEnvironment.from_task(name, task)   # a task built in a task needs an environment
 ```
 
-Anywhere else: `fetch()` each asset, put outputs under `temp_dir()`, and `run()` the same list.
+Anywhere else, a hosted notebook's **On this machine** included: that's Flyte's local mode, where `is_in_cluster()` is false although the kernel is in a pod, and a pod has no docker. So no container task is built there, and the tool comes from the notebook's header, as today. `fetch()` each asset, put outputs under `temp_dir()`, and `run()` the same list.
 
 - [ ] On success the guard also runs the CID program on each output. The CIDs come back as a small output, and each `File` is returned with its CID as its hash
 - [ ] Two different files with one name can't share `/var/inputs`: raise, naming both. The same CID twice is fine
