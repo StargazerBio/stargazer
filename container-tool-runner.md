@@ -66,7 +66,28 @@ Anywhere else: `fetch()` each asset, put outputs under `temp_dir()`, and `run()`
 - [ ] No `cache=` here. `adopt()` deletes a duplicate's file and a user can delete an asset, and either leaves a cached result pointing at nothing. [[data-aware-caching]] settles that first
 - [ ] Image tags live beside the tasks that use them, pinned to a full biocontainers tag
 
-### Piece 4: `haplotype_caller`
+### Piece 4: no wrapper action inside a workflow
+
+- [ ] An environment for the command-line tasks whose tasks run in the caller's pod. Measured on the tenant with this class: 12 calls from one workflow made 12 container actions and no others, and the same task submitted on its own was two actions
+
+```python
+class InCallerTask(AsyncFunctionTaskTemplate):
+    """A task that runs in its caller's pod when a task calls it, and as its own action when run alone."""
+
+    def __call__(self, *args, **kwargs):
+        return self.forward(*args, **kwargs)
+
+    async def aio(self, *args, **kwargs):
+        return await self.forward(*args, **kwargs)
+
+
+TaskPluginRegistry.register(InCaller, InCallerTask)
+```
+
+- [ ] `.override(resources=...)` on such a task must reach its container. `crop-gmm` sizes `bwa_mem2_mem` that way, and a call in the caller's pod would drop it silently. Same for `retries` and `timeout`
+- [ ] A unit test that calling one inside a local run starts only the tool, and that the registry still lists it with its types
+
+### Piece 5: `haplotype_caller`
 
 ```python
 gvcf = f"{alignment.sample_id}.g.vcf"

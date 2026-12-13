@@ -9,9 +9,11 @@ Run the command-line tasks' tools as [Flyte container tasks](https://www.union.a
 
 ## Verdict
 
+No nesting is added: a workflow starts each tool directly, with no wrapper action in between.
+
 Feasible, with one blocker and a moderate change to the SDK. Task names, signatures and stored keyvalues stay as they are, so the MCP server, the notebooks' dispatch and callers don't change.
 
-**Blocked on Union today.** Flyte stages a container task's files with its copilot containers, and they don't run as the user's role, so they can't read or write the user's bucket. Nothing below ships until [[copilot-user-role]] is settled.
+**Blocked until the file access is settled.** Flyte stages a container task's files with its copilot containers, and they don't run as the user's role, so they can't read or write the user's bucket. Nothing below ships until [[copilot-user-role]] is settled. Signed links for inputs and a write-only grant for outputs would settle it without Union.
 
 **The gate after the first task.** [[container-tool-runner]] converts `haplotype_caller` alone and measures it against today's. Go on only if the gains below hold up against the extra read of every output.
 
@@ -28,7 +30,7 @@ Feasible, with one blocker and a moderate change to the SDK. Task names, signatu
 - **Every output is read once more.** The copilot uploads the file, then the wrapper streams it back to compute its CID. Today one pod hashes it on local disk.
 - **Two ways to run a tool.** On the cluster it's a container. On this machine it stays a subprocess in the kernel (decided in [[run-modes]]: no docker there). One helper hides the split.
 - **Tool versions in two places**: the image tag, and `gatk_env`'s header, which the tasks tier and local runs still use. A unit test holds them equal.
-- **One more action per tool when a task is called as a task.** Workflows avoid it by running the wrapper in their own pod ([[container-germline-workflow]]).
+- **One more action when a tool is run on its own**, from the MCP server or a notebook's `dispatch`: the task, and the container it starts. Something has to hold the typed assets and index the output, and no workflow is there to do it. Inside a workflow there's no such layer.
 
 ### What doesn't move
 
@@ -58,7 +60,7 @@ Compressed image sizes: `stargazer-gatk` 1052 MB; biocontainers' gatk4 676 MB, s
 
 Read in source, not run: `list[File]` inputs are staged as `0`, `1`, … by default, and `NAMED_DIR` names them by the URI's last segment, which for a gateway file is its CID. So neither replaces keys as filenames.
 
-Not yet shown: a container task called from a task on the tenant returning its output to the parent. The call, and the failure coming back, worked; the success case waits on [[copilot-user-role]].
+Shown later the same day in `u-pryce`: a workflow signed a link to a file in the user's bucket, 12 samtools containers read it, and each one's output came back to the workflow. The outputs went through Union's bucket, standing in for the write-only grant [[copilot-user-role]] proposes. The run's actions were the workflow and 12 containers, more than its 10 slots, and it didn't hang.
 
 ## Design
 
@@ -70,6 +72,7 @@ flowchart LR
 ```
 
 - **The public task stays a Python task** (`@gatk_env.task`, typed assets in and out). Only its middle changes, from `fetch` + `run` + `store(path)` to `run_tool(...)` + `store(file)`. The registry reads `.func` and its type hints, which a bare `ContainerTask` doesn't have, so replacing the tasks outright would break the MCP server and dispatch.
+- **A task that calls it runs it in its own pod.** The command-line tasks live on an environment whose tasks run in the caller's pod when another task calls them, and as an ordinary action when they're the run itself. Flyte picks the class from the environment's `plugin_config`, its supported extension point. So `await sort_sam(...)` in any workflow, a notebook's included, starts the container and nothing else, and nobody has to remember `.forward()`.
 - **The container task is built per call**, with the command's real values, so the lists and flags stay ordinary Python.
 - **Not `flyte.extras.shell`.** It sends the tool's stdout and stderr to files, so a failure on the cluster would show neither (read in source), and its inputs use `NAMED_DIR`.
 - **Outputs are adopted where copilot wrote them.** A project's raw data is already in the user's own bucket, which expires only noncurrent versions, and `adopt()` indexes a file in place.
