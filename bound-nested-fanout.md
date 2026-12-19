@@ -52,4 +52,4 @@ Shipped in #238 (merge `8442a2a`): the germline workflow preprocesses 4 samples 
 
 Left: the crop notebook's fix, on its own repo's `crop-gmm-flatten` branch.
 
-Related: [[board]], [[container-tasks]], [[germline-notebook]], [[project-limits]], [[flyte-concurrency]]
+Related: [[board]], [[germline-notebook]], [[project-limits]], [[flyte-concurrency]]

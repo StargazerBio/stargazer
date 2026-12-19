@@ -132,4 +132,4 @@ Submit `germline_short_variant_discovery` to the tenant from the checkout, with 
 
 2026-12-12, all passed; the run names and times are in PR 240. One repeat run had four hits that took 20 to 40 s each to come back, cause unknown.
 
-Related: [[board]], [[container-tasks]], [[cached-result-missing-companion]], [[flyte-caching]]
+Related: [[board]], [[cached-result-missing-companion]], [[flyte-caching]]
