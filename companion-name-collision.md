@@ -1,6 +1,6 @@
 ---
 title: companion-name-collision
-status: review
+status: done
 priority: high
 created: 2026-12-12
 pr: 239
@@ -19,5 +19,13 @@ There is a second half, which this ticket leaves to [[asset-record-identity]]: t
 ## Verification recipe
 
 `pixi run pytest tests/utils/test_storage.py -k another_name`
+
+## Outcome
+
+Shipped in PR #239: storing bytes already in the store gives the record the new file's name as well as its keyvalues, so a companion is fetched under the name its parent expects. The bytes aren't transferred again.
+
+Verified with a unit test that fails on the old `main` and passes now (unit tier 393 passed), the gatk and general tasks tier (37 passed), and a throwaway check in the gatk image where `gatk VariantsToTable` read the second of two VCFs sharing an index. Not rerun on the tenant, whose pods install the released SDK, so it reaches them with the next release.
+
+Left: two parents still can't share one companion record, since the second store moves its `companion_of`. That is [[asset-record-identity]].
 
 Related: [[board]], [[asset-record-identity]], [[stale-companion-cache]]
