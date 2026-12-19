@@ -2,8 +2,8 @@
 ### The asset index: SQLite, Postgres or Aurora DSQL.
 
 The metadata half of asset storage: one row per asset, keyed by its CID, with
-where the bytes live (`uri`), the original filename, and the asset's
-keyvalues as a JSON object. `query()` matches every filter key exactly; a
+where the bytes live (`uri`), the file name they were last stored under, and
+the asset's keyvalues as a JSON object. `query()` matches every filter key exactly; a
 list value matches any of its entries, in one query. `make_index` opens the
 index a `STARGAZER_INDEX_URL` names.
 

@@ -15,7 +15,7 @@ Asset storage has three parts: an **object store** for the bytes, an **index** f
 
 An asset's identity is its **IPFS CID**, computed locally from the bytes with the same parameters Pinata uses, so a file's working CID is the CID it keeps if it's ever published. Each user's files are stored once, at `<store root>/users/<owner>/assets/<cid>/<name>`, where the owner is `STARGAZER_OWNER` (the Union subject) or `local`. An asset's `path` is a `flyte.io.File` naming that stored location, so an asset passed between tasks points somewhere every pod can read.
 
-The index holds one row per CID: where the bytes live, the original filename, and the asset's keyvalues. Rows are written after the bytes, so a row never points at a missing file. The cache keeps each downloaded file at `<STARGAZER_LOCAL>/<cid>/<name>`; uploads seed it with an independent copy, so editing the original file leaves the cached bytes intact. Record names and CIDs must each be a single path component, and concurrent downloads install completed files atomically.
+The index holds one row per CID: where the bytes live, and the file name and keyvalues they were last stored with. Rows are written after the bytes, so a row never points at a missing file. The cache keeps each downloaded file at `<STARGAZER_LOCAL>/<cid>/<name>`; uploads seed it with an independent copy, so editing the original file leaves the cached bytes intact. Record names and CIDs must each be a single path component, and concurrent downloads install completed files atomically.
 
 ## Environment Variables
 
