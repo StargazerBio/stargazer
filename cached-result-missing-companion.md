@@ -1,10 +1,8 @@
 ---
 title: cached-result-missing-companion
-status: backlog
+status: done
 priority: normal
 created: 2026-12-12
-blocked_by:
-  - data-aware-caching
 ---
 A cached step checks that the assets it returns are still stored, but not
 their companions: `sort_sam` returns a BAM and stores its `.bai` beside it, and
@@ -24,5 +22,13 @@ deleting a companion has to reach its parent. Options to weigh:
   check looks each one up.
 - Deleting a companion on its own also drops its parent, or warns.
 - The step that finds an index missing says how to get it back.
+
+## Outcome
+
+Won't be built, decided 2026-12-21: [[data-aware-caching]] no longer checks any
+cached result against the store, so a companion is no special case. A published
+one is fetched from the public copy. Otherwise the tool that needs it fails, and
+running the step that made it on its own restores it, which the workflow guide
+says.
 
 Related: [[board]], [[data-aware-caching]], [[stale-companion-cache]]

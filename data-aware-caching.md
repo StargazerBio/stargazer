@@ -79,29 +79,24 @@ no input carries a hash.
 
 ### Piece 2: the version
 
-- [x] `task_cache(__file__)`, beside `task_image(__file__)` in a domain's
-      `env.py`. The version hashes every module in the task's folder (the BWA
-      tasks share a body in `aligner.py`), `assets/` and `utils/`, the domain's
-      `env.py` and its lock (the tools), and the store root and owner. The
-      files are read from the package installed in the pod's image: a
-      checkout's run ships only the modules the submitter had loaded, and no
-      lock, so the pod's own copy is partial and differs by submitter. It isn't
-      Flyte's image: a pod names its image by the release and a checkout by its
-      source, so the two would never agree, and every release would clear the
-      cache.
-- [x] `cache=` on `gatk_env` and `scrna_env`. Every workflow, `prepare_reference`
-      and `preprocess_sample` included, says `cache="disable"`, since it queries.
+- [x] `task_cache(__file__)`, set on `gatk_env` and `scrna_env`: Flyte's `auto`
+      (the task function's body) under a salt of `CACHE_VERSION`, the domain's
+      lock (the tools), the store root and the owner. Decided 2026-12-21, for
+      simplicity, over hashing the task's folder, `assets/` and `utils/`: a
+      shared helper change that alters results needs `CACHE_VERSION` bumped by
+      hand. Not the image digest: every release would clear the cache.
+- [x] Every workflow, `prepare_reference` and `preprocess_sample` included,
+      says `cache="disable"`, since it queries.
 
 ### Piece 3: a hit whose file is gone
 
-- [x] A task class both environments use, through Flyte's plugin registry.
-      After a cached call it checks each returned asset's stored file, and when
-      one is gone calls again with the missing CIDs as the cache's salt. The
-      re-run is cached under that salt. `adopt()` needs nothing: the file it
-      deletes is never a task's output.
+- [x] A cached result isn't checked. `StorageClient.download` falls back from
+      an asset's path to its index row, then the public gateway, and raises an
+      error naming the file when it's nowhere. Decided 2026-12-21, in place of
+      a task class that checked every result.
 - [x] `dispatch` and the MCP server, asked to run one task rather than a
-      workflow, run it and refresh the cache (`overwrite_cache=True`), so they
-      never hand back a deleted file.
+      workflow, run it and refresh the cache (`overwrite_cache=True`), which
+      restores a deleted output on a cluster.
 
 ### Piece 4: docs
 
@@ -111,7 +106,7 @@ no input carries a hash.
 
 ## Verification recipe: cached steps
 
-A workflow run again runs only the steps whose inputs, code or stored results changed.
+A workflow run again runs only the steps whose inputs, own body or tools changed.
 
 ### Driving it
 
@@ -120,8 +115,9 @@ Submit `germline_short_variant_discovery` to the tenant from the checkout, with 
 - CACHE-REPEAT: the same samples again, from a script that imports more of the SDK first (`stargazer.notebooks.ui`, `stargazer.utils.publisher`). Passes when every tool step hits and no row is added. The extra imports are the point: they change the code bundle.
 - CACHE-ADD: one more sample. Passes when only its steps and `joint_call_gvcfs` run.
 - CACHE-NOTE: an extra keyvalue on a stored R1. Passes when every step hits.
-- CACHE-GONE: delete one step's output, and only the index row of another's. Passes when those steps show a hit and then a miss, and the repeat is all hits.
-- CACHE-CODE: a comment in the domain's `env.py`, or in `tasks/general/aligner.py`. Passes when the steps it covers run.
+- CACHE-NOPOD: during CACHE-REPEAT, list the run's pods. Passes when no tool step that hit has one.
+- CACHE-GONE: delete one unpublished step's output, and change an input of the step after it. Passes when that step fails with the error naming the file, and, after the step that made the file is run on its own, the workflow succeeds.
+- CACHE-CODE: change a task's body, then a comment in the domain's `env.py`. Passes when the first runs that task and the second runs nothing.
 
 ### Gotchas
 
@@ -130,6 +126,8 @@ Submit `germline_short_variant_discovery` to the tenant from the checkout, with 
 
 ### Evidence
 
-2026-12-12, all passed; the run names and times are in PR 240. One repeat run had four hits that took 20 to 40 s each to come back, cause unknown.
+None yet for the key and the download fallback as they are now.
+
+2026-12-12, on the earlier key and result check, all passed; the run names and times are in PR 240. One repeat run had four hits that took 20 to 40 s each to come back, cause unknown.
 
 Related: [[board]], [[cached-result-missing-companion]], [[flyte-caching]]
