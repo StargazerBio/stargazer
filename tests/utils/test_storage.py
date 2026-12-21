@@ -19,6 +19,8 @@ from stargazer.assets import (
     Reference,
     ReferenceIndex,
     SequenceDict,
+    Variants,
+    VariantsIndex,
 )
 from stargazer.utils.cid import compute_cid
 from stargazer.utils.storage import get_client
@@ -580,6 +582,26 @@ async def test_upload_skips_bytes_a_row_already_points_at(client, tmp_path):
 
     assert not (tmp_path / "store" / "users" / "local" / "assets" / cid).exists()
     assert (await client.index.get(cid))["uri"] == str(elsewhere)
+
+
+async def test_bytes_stored_again_under_another_name_take_that_name(client, tmp_path):
+    """Two cohorts' VCFs with identical indexes: the second is fetched with its own `.tbi`."""
+    for cohort in ("c1", "c2"):
+        work = tmp_path / "work" / cohort
+        vcf = await Variants.store(
+            _write(work / f"{cohort}.vcf.gz", cohort.encode()),
+            sample_id=cohort,
+            companions={
+                VariantsIndex: _write(work / f"{cohort}.vcf.gz.tbi", b"SAME INDEX")
+            },
+        )
+
+    local = await vcf.fetch()
+
+    assert _listing(local.parent) == {
+        "c2.vcf.gz": b"c2",
+        "c2.vcf.gz.tbi": b"SAME INDEX",
+    }
 
 
 def test_temp_dir_is_fresh_per_call_under_the_local_dir(client):

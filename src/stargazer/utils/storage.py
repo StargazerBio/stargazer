@@ -9,7 +9,9 @@ Where asset bytes and metadata live, and the local cache in front of them.
   `<STARGAZER_STORE_ROOT>/users/<owner>/assets/<cid>/<name>`, where the
   owner is `STARGAZER_OWNER` (the Union subject) or `local`. A file uploaded
   in pieces, whose CID is known only at the end, stays where it was written,
-  `users/<owner>/uploads/<upload id>/<name>`, and its row points there.
+  `users/<owner>/uploads/<upload id>/<name>`, and its row points there. The
+  row's `name` is the file name to use, from the last time those bytes were
+  stored; the one in the location is from the first.
 - **Metadata** goes to the asset index (`stargazer.utils.index`), one row
   per CID, written after the bytes so a row never points at a missing file.
   A write that doesn't land raises; nothing is retried behind the caller's
@@ -191,24 +193,23 @@ class StorageClient:
 
         Sets `asset.cid` and `asset.path` (a File at the stored location) and
         seeds the local cache. Bytes the CID's row already points at, or
-        already at the target path, aren't transferred again. Whatever the
-        store or the index raises propagates: a row that doesn't land fails
-        the upload.
+        already at the target path, aren't transferred again, but the row
+        takes this file's name along with its keyvalues: an index shared by
+        two VCFs has to be named for the one it was stored with last. Whatever
+        the store or the index raises propagates: a row that doesn't land
+        fails the upload.
         """
         path = Path(path)
         cid = await asyncio.to_thread(compute_cid, path)
-        uri, name = await self._stored_copy(cid)
+        uri, _ = await self._stored_copy(cid)
         if uri is None:
-            uri, name = (
-                f"{self.store_root}/users/{_owner()}/assets/{cid}/{path.name}",
-                path.name,
-            )
+            uri = f"{self.store_root}/users/{_owner()}/assets/{cid}/{path.name}"
             if not await flyte.storage.exists(uri):
                 await asyncio.to_thread(_makedirs, uri.rsplit("/", 1)[0])
                 await flyte.storage.put(str(path), uri)
-        await self._index_as(asset, cid, uri, name)
+        await self._index_as(asset, cid, uri, path.name)
         await asyncio.to_thread(
-            _materialize, path, self.cache_path(cid, name), copy=True
+            _materialize, path, self.cache_path(cid, path.name), copy=True
         )
 
     async def _index_as(self, asset: Asset, cid: str, uri: str, name: str) -> None:
