@@ -11,18 +11,13 @@ from pathlib import Path
 
 import flyte
 import pytest
+from conftest import FakePublicTier
 from flyte._cache.cache import VersionParameters
 from flyte.io import File
 
 import stargazer
-import stargazer.utils.storage as _storage
 from stargazer.assets import R1, Asset
-from stargazer.caching import (
-    VerifiedOutputsTask,
-    cache_enabled,
-    fresh_run,
-    task_cache,
-)
+from stargazer.caching import cache_enabled, fresh_run, task_cache
 from stargazer.execution import collect_outputs
 from stargazer.registry import TaskRegistry
 from unit import cache_probe as probe
@@ -272,67 +267,20 @@ def test_version_follows_owner_store_and_salt(tree, monkeypatch):
 # --- a hit whose file is gone ------------------------------------------
 
 
-async def test_hit_whose_file_was_deleted_runs_again_and_is_then_cached():
-    """A result that points at a deleted file runs again; the rerun is what hits next."""
-    first = await run(probe.make_file_flow, name="a")
-    assert Path(first).read_text() == "a 1"
-    Path(first).unlink()
+async def test_a_hit_whose_published_file_was_deleted_is_fetched_without_running_again(
+    isolated_storage, tmp_path
+):
+    """The cached result still names the file, and fetching it finds the public copy."""
+    assert await run(probe.read_made_file_flow, name="a") == "a 1"
+    public = FakePublicTier(tmp_path / "gateway")
+    public.add("a.txt", b"a 1", asset="r1", sample_id="a")
+    isolated_storage.gateway = str(public.gateway)
+    [row] = await isolated_storage.query({"sample_id": "a"})
+    await isolated_storage.delete(Asset(cid=row["cid"]))
+    shutil.rmtree(isolated_storage.local_dir / row["cid"])
 
-    second = await run(probe.make_file_flow, name="a")
-    assert second != first
-    assert Path(second).read_text() == "a 2"
-    assert probe.RUNS == ["a", "a"]
-
-    third = await run(probe.make_file_flow, name="a")
-    assert third == second
-    assert probe.RUNS == ["a", "a"]
-
-
-async def test_deleted_again_after_the_rerun_runs_again():
-    """Deleting the rerun's file as well still ends in a file that exists."""
-    first = await run(probe.make_file_flow, name="a")
-    Path(first).unlink()
-    second = await run(probe.make_file_flow, name="a")
-    Path(second).unlink()
-    third = await run(probe.make_file_flow, name="a")
-    assert Path(third).read_text() == "a 3"
-    assert probe.RUNS == ["a", "a", "a"]
-
-
-async def test_a_file_that_is_the_same_bytes_each_time_can_be_deleted_any_number_of_times():
-    """Each deletion costs one run, however many came before it."""
-    for _ in range(8):
-        path = Path(await run(probe.make_same_file_flow, name="s"))
-        assert path.read_text() == "s"
-        path.unlink()
-    assert probe.RUNS == ["s"] * 8
-
-
-async def test_fresh_run_returning_a_missing_file_raises():
-    """A task that returns a file that isn't there fails instead of looping."""
-    with pytest.raises(Exception, match="never.txt"):
-        await run(probe.make_lost_file_flow, name="x")
-    assert probe.RUNS == ["x"] * 3
-
-
-async def test_hit_whose_index_row_is_gone_runs_again():
-    """A result still in the store but not in the index can't be found, so it's made again."""
-    path = await run(probe.make_same_file_flow, name="s")
-    client = _storage.get_client()
-    [row] = await client.query({"sample_id": "s"})
-    await client.index.delete(row["cid"])
-    assert Path(path).exists()
-
-    assert await run(probe.make_same_file_flow, name="s") == path
-    assert [r["cid"] for r in await client.query({"sample_id": "s"})] == [row["cid"]]
-    assert probe.RUNS == ["s", "s"]
-
-
-async def test_uncached_task_returns_what_it_returns():
-    """With the cache off the task is called once, whatever it returns."""
-    result = await run(probe.make_lost_file_uncached_flow, name="x")
-    assert result.endswith("never.txt")
-    assert probe.RUNS == ["x"]
+    assert await run(probe.read_made_file_flow, name="a") == "a 1"
+    assert probe.RUNS == ["a"]
 
 
 # --- what is cached ------------------------------------------------------
@@ -388,13 +336,6 @@ async def test_a_task_called_outside_a_run_just_runs():
     assert Path(made.path.path).read_text() == "direct 1"
     assert await probe.echo(read=read(), label="x") == "s1/x"
     assert probe.RUNS == ["direct", "s1"]
-
-
-async def test_override_keeps_the_check():
-    """A task with a changed setting is still the same kind of task, and still runs."""
-    resized = probe.echo.override(short_name="renamed")
-    assert isinstance(resized, VerifiedOutputsTask)
-    assert await resized.forward(read=read()) == "s1/"
 
 
 async def test_optional_asset_input_is_cached_whole():

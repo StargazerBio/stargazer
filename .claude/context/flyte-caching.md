@@ -25,6 +25,6 @@ Whether a task call reuses an earlier result. Source: [[flyte-sdk-examples#7. Ca
 ## In Stargazer
 
 - The `cache=` on each workflow's decorator in `src/stargazer/workflows/`: `"disable"`, since a workflow queries.
-- `task_cache()`, the environments' `cache=`, in `src/stargazer/caching.py`: a custom `CachePolicy` hashing what a task runs on, in place of the function body. The task class beside it, registered through `flyte.extend.TaskPluginRegistry` and set as each environment's `plugin_config`, calls again, under a salt of the gone CIDs, when a result names a deleted file.
+- `task_cache()`, the environments' `cache=`, in `src/stargazer/caching.py`: a custom `CachePolicy` hashing what a task runs on, in place of the function body.
 - The asset transformer in `src/stargazer/assets/transformer.py`: a type transformer registered for `Asset`, found through the type engine's walk up the class hierarchy, setting the literal's `hash` to an asset's content.
 - `fresh_run()` in `src/stargazer/caching.py`: the run options for one task run on its own, `overwrite_cache` on a cluster and `disable_run_cache` locally.

@@ -75,7 +75,7 @@ An extra key the asset type doesn't declare, such as a `lane`, goes in `keyvalue
 - **Write outputs under `temp_dir()`** — a fresh directory per call, so two tasks never write the same file
 - **Pick the environment whose image carries the tool** — `gatk_env` in `src/stargazer/tasks/gatk/env.py` or `scrna_env` in `src/stargazer/tasks/scrna/env.py`, where resources are set too. A new tool goes in that file's header, then `pixi run python cli/lock_envs.py` relocks it (see [Configuration → Container Images](../architecture/configuration.md#container-images))
 - **Import a domain's packages inside the task body** — `import scanpy as sc` in the function, not at the top of the file, so importing the task needs only the core
-- **Return stored assets** — the environment caches each task, keyed on its inputs' content, and a result is reused only while the files it names are still stored. How to run a step again is in [Writing a Workflow](writing-a-workflow.md#5-when-a-step-runs-again)
+- **Return stored assets** — the environment caches each task, keyed on its inputs' content. How to run a step again is in [Writing a Workflow](writing-a-workflow.md#5-when-a-step-runs-again)
 - **Use `pathlib.Path`** for all filesystem operations; `run` converts its arguments to `str` for the subprocess
 
 ## 4. Register in the MCP Server

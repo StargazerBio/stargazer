@@ -62,4 +62,10 @@ flyte.with_runcontext(mode="remote", overwrite_cache=True).run(
 )
 ```
 
-On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A single task started from a notebook (`dispatch`) or through the MCP server's `run_task` runs rather than reuse a stored result. Running the same notebook cell again attaches to its earlier run on the cluster instead of starting another. A step whose result you deleted runs again by itself. If you delete only a result's index, such as a BAM's `.bai`, delete the BAM too, so the step that makes both runs again.
+On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` runs every step too. A single task started from a notebook (`dispatch`) or through the MCP server's `run_task` runs rather than reuse a stored result. Running the same notebook cell again attaches to its earlier run on the cluster instead of starting another.
+
+### Deleted results
+
+Deleting a step's result doesn't run the step again. If the file was published, the public copy is fetched. If it wasn't, the step that needs it fails with an error naming the file. On the cluster, run the step that made it on its own, from a notebook (`dispatch`) or with `run_task`, to restore it. The same goes for a deleted index, such as a BAM's `.bai`.
+
+On this machine a run on its own doesn't replace the stored result, so it restores the file only if the step writes the same bytes each time. If the error persists, clear the stored results with `flyte delete local-cache` and run the workflow again, which runs every step.
