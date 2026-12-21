@@ -23,7 +23,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, get_args, get_origin
 
-import aiohttp
 import flyte
 from flyte._initialize import get_init_config
 from mcp.server import MCPServer
@@ -155,13 +154,8 @@ async def download_file(cid: str) -> str:
     IPFS gateway.
     """
     client = _storage.get_client()
-    try:
+    with _refusals():
         return str(await client.download(Asset(cid=cid)))
-    except aiohttp.ClientResponseError as exc:
-        raise ToolError(
-            f"{cid} isn't in your storage, and the public gateway refused it "
-            f"({exc.status} {exc.message})"
-        ) from exc
 
 
 @mcp.tool()

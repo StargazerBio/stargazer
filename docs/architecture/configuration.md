@@ -53,11 +53,13 @@ flowchart TD
 
     G([Asset.fetch]) --> H{In the cache?}
     H -->|Yes| L([Return the local path])
-    H -->|No| D("Download from the store, or the gateway for public files") --> L
+    H -->|No| E{File where the path says?}
+    E -->|Yes| D("Download it") --> L
+    E -->|"No, or no path"| F2("Locate it: the index row's file, else the public gateway") --> D
     L --> M("Link companions into the same directory")
 ```
 
-`fetch()` returns the local path. Companions — assets whose `companion_of` is this asset's CID, such as an index or dictionary — land in the same directory, where tools like GATK look for them. They come from the user's own files first, then from public ones the user or the asset's original publisher uploaded; nobody else's are taken, so a popular reference never collects builds from several publishers. An asset known only by its CID is located through the index, then the public gateway.
+`fetch()` returns the local path. Companions — assets whose `companion_of` is this asset's CID, such as an index or dictionary — land in the same directory, where tools like GATK look for them. They come from the user's own files first, then from public ones the user or the asset's original publisher uploaded; nobody else's are taken, so a popular reference never collects builds from several publishers. An asset known only by its CID is located through the index, then the public gateway. So is one whose path has nothing at it any more, keeping its file name: a deleted file that was published comes from the public copy, and one that wasn't raises a `FileNotFoundError` naming it.
 
 `assemble(**filters)` asks the storage client for every record matching all the filters. Every key must match exactly; a list value matches any of its entries. With a Pinata key, public records join the user's rows, deduplicated by CID, with the user's own winning.
 
