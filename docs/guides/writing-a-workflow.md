@@ -66,6 +66,6 @@ On this machine, `flyte.with_runcontext(mode="local", disable_run_cache=True)` r
 
 ### Deleted results
 
-Deleting a step's result doesn't run the step again. If the file was published, the public copy is fetched. If it wasn't, the step that needs it fails with an error naming the file. On the cluster, run the step that made it on its own, from a notebook (`dispatch`) or with `run_task`, to restore it. The same goes for a deleted index, such as a BAM's `.bai`.
+Deleting a step's result doesn't run the step again. If the file was published, the public copy is fetched. If it wasn't, the step that needs it fails with an error naming the file. On the cluster, run the step that made it on its own, from a notebook (`dispatch`) or with `run_task`, to restore it. A deleted index, such as a BAM's `.bai`, is restored the same way, but the error comes from the tool that looked for it.
 
 On this machine a run on its own doesn't replace the stored result, so it restores the file only if the step writes the same bytes each time. If the error persists, clear the stored results with `flyte delete local-cache` and run the workflow again, which runs every step.
