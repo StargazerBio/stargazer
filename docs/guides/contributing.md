@@ -83,6 +83,8 @@ Every change goes through a pull request — nothing is committed directly to `m
 3. When tests pass and the change works on its real surface, push and open a PR with `gh pr create --base main`. Say what changed and why, how you verified it, and anything deferred.
 4. A maintainer reviews and merges. Address feedback with further commits on the same branch, then remove the worktree (`git worktree remove`) and `git pull` in your main checkout.
 
+A task's cached result is keyed on the task's own body, so bump `CACHE_VERSION` in `src/stargazer/caching.py` when a change to shared code it calls alters results.
+
 ## Previewing the Docs
 
 ```bash

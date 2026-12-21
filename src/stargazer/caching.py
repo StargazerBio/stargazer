@@ -1,10 +1,11 @@
 """
 ### Task caching: the version a cached result is keyed on, and running without it.
 
-Flyte keys a task's result on its inputs, its name and a version.
-`task_cache()` is the version a domain's environment sets (`cache=`): it hashes
-what a result depends on beyond the inputs, so a change to any of it runs the
-task again. Inputs are keyed on content by `stargazer.assets.transformer`.
+Flyte keys a task's result on its inputs, its name, its interface and a
+version. `task_cache()` is what a domain's environment sets (`cache=`): Flyte's
+`auto`, whose version hashes the task function's own body, under a salt of what
+else changes a result or who may share it. Inputs are keyed on content by
+`stargazer.assets.transformer`.
 
 `cache_enabled()` and `fresh_run()` serve the surfaces that run a single task
 for a user: such a run doesn't reuse a stored result.
@@ -18,87 +19,46 @@ spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
 import hashlib
-import inspect
+import json
 import os
-from dataclasses import dataclass
 from importlib.metadata import distribution
 from pathlib import Path
 from typing import Literal
 
 import flyte
 
-# Flyte exports neither the policy's parameters nor `cache_from_request`, so a
-# release within the pinned range could move them.
-from flyte._cache.cache import Cache, VersionParameters, cache_from_request
+# Flyte exports no `cache_from_request`, so a release within the pinned range
+# could move it.
+from flyte._cache.cache import cache_from_request
 
-# The package folders every task's behavior depends on: what an asset is and
-# the helpers that store, find and read it.
-_HELPER_FOLDERS = ("assets", "utils")
-
-
-def _installed_package() -> Path | None:
-    """The `stargazer` package in site-packages, None in an editable checkout."""
-    package = Path(distribution("stargazer-bio").locate_file("stargazer"))
-    return package if package.is_dir() else None
+# Bump when a change to code a task calls (`assets/`, `utils/`, a shared
+# helper) alters results: Flyte sees only the task function's own body.
+CACHE_VERSION = "1"
 
 
-@dataclass
-class SourceVersion:
-    """A cache policy: the version of everything a task's result depends on besides its inputs.
-
-    It hashes every module in the folder the task is in (tasks share bodies
-    there), every module under the package's `assets/` and `utils/`, the
-    domain's `env.py` and its lock (the tools and libraries the task runs on),
-    the store root and owner in effect when the version is computed, and the
-    cache's salt. It isn't Flyte's image: a pod names its image by release and
-    a checkout by its source, so those would never agree.
-
-    The submitter and the pods have to compute the same version. A checkout's
-    run ships only the modules the submitter had loaded, without the lock,
-    and a pod imports that partial copy. So files are read from the package
-    installed in the pod's image, which is built from the same source, and
-    are named relative to the package. A submitter in a checkout has no
-    installed copy and reads its own.
-    """
-
-    env_file: Path
-
-    def get_version(self, salt: str, params: VersionParameters) -> str:
-        """The hex digest for a task of `params.func` under `salt`."""
-        digest = hashlib.sha256()
-
-        def add(label: str, data: bytes) -> None:
-            """Fold a labeled, length-framed piece into the hash."""
-            digest.update(f"{label}:{len(data)}:".encode())
-            digest.update(data)
-
-        # `<package>/tasks/<domain>/env.py`
-        loaded = self.env_file.parents[2]
-        package = _installed_package() or loaded
-        folders = list(_HELPER_FOLDERS)
-        module = Path(inspect.getsourcefile(params.func))
-        if module.is_relative_to(loaded):
-            folders.append(module.parent.relative_to(loaded).as_posix())
-        else:
-            add("module", module.read_bytes())
-        for folder in folders:
-            for source in sorted((package / folder).rglob("*.py")):
-                add(source.relative_to(package).as_posix(), source.read_bytes())
-        env = package / self.env_file.relative_to(loaded)
-        add("env", env.read_bytes())
-        add("lock", env.with_name(f"{env.name}.pixi.lock").read_bytes())
-        add("store", os.environ.get("STARGAZER_STORE_ROOT", "").encode())
-        add("owner", os.environ.get("STARGAZER_OWNER", "").encode())
-        add("salt", salt.encode())
-        return digest.hexdigest()
-
-
-def task_cache(env_file: str | Path) -> Cache:
+def task_cache(env_file: str | Path) -> flyte.Cache:
     """The cache for a domain's tasks, from its `env.py` (its `__file__`).
 
-    Results are reused while the inputs and the `SourceVersion` are unchanged.
+    The salt is `CACHE_VERSION`, the environment's lock (the tools), and the
+    store and owner: assets are keyed without their path or owner, so these
+    keep one user's results from another's.
     """
-    return Cache(behavior="auto", policies=[SourceVersion(Path(env_file))])
+    env = Path(env_file)
+    lock = env.with_name(f"{env.name}.pixi.lock")
+    if not lock.exists():
+        # A checkout's run ships only the modules it loaded, so take the lock
+        # from the package in the pod's image. `env` is `tasks/<domain>/env.py`.
+        package = distribution("stargazer-bio").locate_file("stargazer")
+        lock = Path(package) / lock.relative_to(env.parents[2])
+    salt = [
+        CACHE_VERSION,
+        lock.read_text(),
+        os.environ["STARGAZER_STORE_ROOT"],
+        os.environ.get("STARGAZER_OWNER", ""),
+    ]
+    return flyte.Cache(
+        behavior="auto", salt=hashlib.sha256(json.dumps(salt).encode()).hexdigest()
+    )
 
 
 def cache_enabled(task: flyte.TaskTemplate) -> bool:

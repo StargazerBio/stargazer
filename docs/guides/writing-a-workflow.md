@@ -52,7 +52,7 @@ Test a workflow end to end where its tasks run. A GATK workflow needs a cluster,
 
 ## 5. When a Step Runs Again
 
-A task's result is reused when its inputs are the same content, so running a workflow again after a sample is added runs only that sample's tasks and the steps that gather across samples. A step runs again when an input's file or its declared fields (`sample_id`, `duplicates_marked`) change, when a module in the task's folder, the package's `assets/` and `utils/` helpers or its domain's `env.py` and lock change, or when the store or owner changes. A note added to a stored file's metadata doesn't, and neither does where its bytes are kept.
+A task's result is reused when its inputs are the same content, so running a workflow again after a sample is added runs only that sample's tasks and the steps that gather across samples. A step runs again when an input's file or its declared fields (`sample_id`, `duplicates_marked`) change, when the task's own body or its environment's tools change, when the SDK's cache version is bumped, or when the store or owner changes. A note added to a stored file's metadata doesn't, and neither does where its bytes are kept.
 
 To run every step again, ask for it when you start the run:
 

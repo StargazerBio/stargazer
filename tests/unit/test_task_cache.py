@@ -5,9 +5,10 @@ A cache hit shows only as a body that didn't run, so each task in
 the isolated per-test database (`isolated_flyte_cache`).
 """
 
-import dataclasses
+import importlib.util
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import flyte
 import pytest
@@ -15,7 +16,6 @@ from conftest import FakePublicTier
 from flyte._cache.cache import VersionParameters
 from flyte.io import File
 
-import stargazer
 from stargazer.assets import R1, Asset
 from stargazer.caching import cache_enabled, fresh_run, task_cache
 from stargazer.execution import collect_outputs
@@ -144,124 +144,69 @@ async def test_bare_asset_keys_on_its_keyvalues_but_not_system_ones():
 
 
 @pytest.fixture
-def tree(tmp_path):
-    """A copy of the package's assets/, utils/ and a domain's env.py and lock.
+def domain(tmp_path, monkeypatch):
+    """A domain folder, `stargazer/tasks/d/`, with an env.py and its lock."""
+    monkeypatch.setenv("STARGAZER_STORE_ROOT", "/store/a")
+    monkeypatch.setenv("STARGAZER_OWNER", "alice")
+    folder = tmp_path / "checkout" / "stargazer" / "tasks" / "d"
+    folder.mkdir(parents=True)
+    (folder / "env.py").write_text("env = 1\n")
+    (folder / "env.py.pixi.lock").write_text("lock 1\n")
+    return folder
 
-    `version(salt)` is what the cache policy returns for a task whose module is
-    `module.py` beside them.
-    """
-    package = tmp_path / "tree" / "stargazer"
-    for folder in ("assets", "utils"):
-        shutil.copytree(
-            Path(stargazer.__file__).parent / folder,
-            package / folder,
-            ignore=shutil.ignore_patterns("__pycache__"),
-        )
-    domain = package / "tasks" / "d"
-    domain.mkdir(parents=True)
-    env = domain / "env.py"
-    env.write_text("env = 1\n")
-    (domain / "env.py.pixi.lock").write_text("lock 1\n")
+
+def test_salt_is_stable_and_leaves_env_py_out(domain):
+    """The same lock and storage give the same salt; a resource change in env.py too."""
+    before = task_cache(domain / "env.py").salt
+    (domain / "env.py").write_text("env = 2\n")
+    assert task_cache(domain / "env.py").salt == before
+    assert len(before) == 64
+
+
+@pytest.mark.parametrize("changed", ["lock", "store", "owner", "version"])
+def test_salt_follows(domain, monkeypatch, changed):
+    """A tool upgrade, another store or owner, and a bumped version start afresh."""
+    before = task_cache(domain / "env.py").salt
+    if changed == "lock":
+        (domain / "env.py.pixi.lock").write_text("lock 2\n")
+    elif changed == "store":
+        monkeypatch.setenv("STARGAZER_STORE_ROOT", "/store/b")
+    elif changed == "owner":
+        monkeypatch.setenv("STARGAZER_OWNER", "bob")
+    else:
+        monkeypatch.setattr("stargazer.caching.CACHE_VERSION", "other")
+    assert task_cache(domain / "env.py").salt != before
+
+
+def test_a_pod_without_the_lock_beside_env_py_takes_the_installed_one(
+    domain, tmp_path, monkeypatch
+):
+    """Flyte ships a checkout's loaded modules alone; the image holds the lock."""
+    submitted = task_cache(domain / "env.py").salt
+    site = tmp_path / "site-packages"
+    shutil.copytree(domain.parents[1], site / "stargazer")
+    (domain / "env.py.pixi.lock").unlink()
+    monkeypatch.setattr(
+        "stargazer.caching.distribution",
+        lambda name: SimpleNamespace(locate_file=lambda path: site / path),
+    )
+    assert task_cache(domain / "env.py").salt == submitted
+
+
+def test_an_edited_task_body_is_another_version(domain):
+    """Flyte's own policy keys on the function, under the salt."""
     module = domain / "module.py"
-    module.write_text("def task(): ...\n")
-    (domain / "shared.py").write_text("flags = 1\n")
 
-    def version(salt: str = "") -> str:
-        import importlib.util
-
+    def version(body: str) -> str:
+        module.write_text(f"def task():\n    return {body}\n")
         spec = importlib.util.spec_from_file_location("module", module)
         loaded = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(loaded)
-        cache = dataclasses.replace(task_cache(env), salt=salt)
+        cache = task_cache(domain / "env.py")
         return cache.get_version(VersionParameters(func=loaded.task))
 
-    version.package = package
-    version.domain = domain
-    return version
-
-
-def test_version_is_stable(tree):
-    """The same sources give the same version, and a salt gives another."""
-    assert tree() == tree()
-    assert tree("gone-cid") != tree()
-
-
-def test_version_follows_the_lock(tree):
-    """A new lock is a tool upgrade."""
-    before = tree()
-    (tree.domain / "env.py.pixi.lock").write_text("lock 2\n")
-    assert tree() != before
-
-
-def test_version_follows_a_helper(tree):
-    """A change to a module under utils/ or assets/ changes what tasks do."""
-    before = tree()
-    helper = tree.package / "utils" / "cid.py"
-    helper.write_text(helper.read_text() + "\n# changed\n")
-    changed_utils = tree()
-    assert changed_utils != before
-    asset = tree.package / "assets" / "asset.py"
-    asset.write_text(asset.read_text() + "\n# changed\n")
-    assert tree() != changed_utils
-
-
-def test_version_follows_the_task_module_and_env(tree):
-    """The task's own file and the domain's env.py are in the version."""
-    before = tree()
-    (tree.domain / "module.py").write_text("def task(): return 1\n")
-    after_module = tree()
-    assert after_module != before
-    (tree.domain / "env.py").write_text("env = 2\n")
-    assert tree() != after_module
-
-
-def test_version_follows_a_module_beside_the_task(tree):
-    """A body two tasks share, in a module of its own, is their code too."""
-    before = tree()
-    (tree.domain / "shared.py").write_text("flags = 2\n")
-    assert tree() != before
-
-
-def test_a_pods_partial_bundle_gives_the_submitters_version(
-    tree, tmp_path, monkeypatch
-):
-    """Flyte ships a checkout's loaded modules alone; the image holds the package."""
-    submitted = tree()
-    installed = tmp_path / "site-packages" / "stargazer"
-    shutil.copytree(tree.package, installed)
-    (tree.domain / "env.py.pixi.lock").unlink()
-    (tree.domain / "shared.py").unlink()
-    (tree.package / "utils" / "pinata.py").unlink()
-    monkeypatch.setattr("stargazer.caching._installed_package", lambda: installed)
-    assert tree() == submitted
-
-
-def test_version_ignores_where_the_tree_is(tree, tmp_path):
-    """A checkout and an installed package at other paths agree."""
-    moved = tmp_path / "elsewhere"
-    shutil.copytree(tree.package.parent, moved)
-    other = moved / "stargazer"
-    import importlib.util
-
-    module = other / "tasks" / "d" / "module.py"
-    spec = importlib.util.spec_from_file_location("module", module)
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    cache = task_cache(other / "tasks" / "d" / "env.py")
-    assert cache.get_version(VersionParameters(func=loaded.task)) == tree()
-
-
-def test_version_follows_owner_store_and_salt(tree, monkeypatch):
-    """Results are per store and per owner, and a salt starts a new set."""
-    monkeypatch.setenv("STARGAZER_STORE_ROOT", "/store/a")
-    monkeypatch.setenv("STARGAZER_OWNER", "alice")
-    base = tree()
-    monkeypatch.setenv("STARGAZER_OWNER", "bob")
-    other_owner = tree()
-    monkeypatch.setenv("STARGAZER_OWNER", "alice")
-    monkeypatch.setenv("STARGAZER_STORE_ROOT", "/store/b")
-    other_store = tree()
-    assert len({base, other_owner, other_store}) == 3
+    assert version("1") == version("1")
+    assert version("1") != version("22")
 
 
 # --- a hit whose file is gone ------------------------------------------

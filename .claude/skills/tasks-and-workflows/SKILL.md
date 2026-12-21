@@ -15,7 +15,7 @@ A task wraps one bioinformatics tool and does one thing. A workflow composes tas
 ## Both
 
 1. **Async, on a TaskEnvironment.** Every task and workflow is an `async def` decorated with a `TaskEnvironment` from its domain's `env.py` (`gatk_env` in `tasks/gatk/env.py`, `scrna_env` in `tasks/scrna/env.py`). Resources are set on the environment, shared by every task on it, not per task. The devbox node has ~7.75 GiB allocatable and a workflow's pods must fit together in ~6 GiB (the header of `devbox/setup.sh`).
-2. **Caching.** A task is cached through its environment (`task_cache()` in the domain's `env.py`, keyed on its inputs' content), so a task says nothing about it. A workflow queries, so it says `cache="disable"` on its own decorator.
+2. **Caching.** A task is cached through its environment (`task_cache()` in the domain's `env.py`, keyed on its inputs' content and its own body), so a task says nothing about it. Bump `CACHE_VERSION` in `src/stargazer/caching.py` when a change to a shared helper alters results. A workflow queries, so it says `cache="disable"` on its own decorator.
 3. **Assets for I/O.** Inputs and outputs are `Asset` subclasses from `src/stargazer/assets/`, every field with a default.
 4. **Imports.** `import flyte` and `flyte.io`, never `flytekit`; `from stargazer.<module>`, never relative; no `TYPE_CHECKING` blocks. There is no `@workflow` decorator.
 5. **Paths.** `pathlib.Path` throughout; `run` converts arguments to `str` at the subprocess boundary.
