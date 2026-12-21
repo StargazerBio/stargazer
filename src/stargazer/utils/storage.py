@@ -334,8 +334,8 @@ class StorageClient:
                         raise
                     raise FileNotFoundError(
                         f"{name} ({asset.cid}) is neither in your storage nor "
-                        f"public (the gateway answered {exc.status}). Running the "
-                        "step that made it again restores it."
+                        f"public (the gateway answered {exc.status}). Run the "
+                        "workflow with overwrite_cache=True to make it again."
                     ) from exc
                 finally:
                     part.unlink(missing_ok=True)

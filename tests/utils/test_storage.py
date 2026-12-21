@@ -789,7 +789,7 @@ async def test_a_file_gone_everywhere_says_how_to_get_it_back(client, tmp_path, 
 
     assert str(err.value) == (
         f"{name} ({aln.cid}) is neither in your storage nor public (the gateway "
-        "answered 403). Running the step that made it again restores it."
+        "answered 403). Run the workflow with overwrite_cache=True to make it again."
     )
     assert err.value.__cause__.status == 403
 

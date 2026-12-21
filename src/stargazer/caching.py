@@ -71,11 +71,11 @@ def fresh_run(
 ) -> dict[str, bool]:
     """The `flyte.with_runcontext()` options for running `task` on its own and not reusing a result.
 
-    A cached task always runs: on a cluster it refreshes the stored result
-    (`overwrite_cache`), which is how a user restores a deleted output. Flyte's
-    local mode reads no such option; its `disable_run_cache` runs the task and
-    neither reads nor writes the stored result. A workflow (nothing to refresh)
-    keeps the run as it is, its steps cached.
+    A cached task always runs (`overwrite_cache` on a cluster; Flyte's local
+    mode reads no such option, so `disable_run_cache` there). Neither changes
+    what a workflow's step reuses: Flyte keeps a task run on its own and the
+    same task called as a step under separate entries. A workflow keeps the
+    run as it is, its steps cached.
     """
     if not cache_enabled(task):
         return {}

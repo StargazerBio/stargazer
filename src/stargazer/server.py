@@ -349,8 +349,8 @@ async def run_workflow(workflow_name: str, inputs: dict) -> dict:
 async def _execute(info: TaskInfo, kwargs: dict) -> dict:
     """Run a Flyte task/workflow and return marshalled output.
 
-    A single cached task runs again and refreshes its stored result, which is
-    how a deleted output is restored; a workflow's steps stay cached.
+    A single cached task runs rather than reuse a stored result; a workflow's
+    steps stay cached.
     """
     local = get_init_config().client is None
     mode = "local" if local else "remote"
