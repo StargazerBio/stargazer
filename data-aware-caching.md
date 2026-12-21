@@ -95,8 +95,9 @@ no input carries a hash.
       error naming the file when it's nowhere. Decided 2026-12-21, in place of
       a task class that checked every result.
 - [x] `dispatch` and the MCP server, asked to run one task rather than a
-      workflow, run it and refresh the cache (`overwrite_cache=True`), which
-      restores a deleted output on a cluster.
+      workflow, run it (`overwrite_cache=True`). That doesn't change what a
+      workflow reuses: Flyte keeps the two under separate entries (measured
+      2026-12-21, cause unknown).
 
 ### Piece 4: docs
 
@@ -116,7 +117,7 @@ Submit `germline_short_variant_discovery` to the tenant from the checkout, with 
 - CACHE-ADD: one more sample. Passes when only its steps and `joint_call_gvcfs` run.
 - CACHE-NOTE: an extra keyvalue on a stored R1. Passes when every step hits.
 - CACHE-NOPOD: during CACHE-REPEAT, list the run's pods. Passes when no tool step that hit has one.
-- CACHE-GONE: delete one unpublished step's output, and change an input of the step after it. Passes when that step fails with the error naming the file, and, after the step that made the file is run on its own, the workflow succeeds.
+- CACHE-GONE: delete one unpublished step's output, and change an input of the step after it. Passes when that step fails with the error naming the file, and the workflow succeeds once run with `overwrite_cache=True`.
 - CACHE-CODE: change a task's body, then a comment in the domain's `env.py`. Passes when the first runs that task and the second runs nothing.
 
 ### Gotchas
@@ -126,7 +127,7 @@ Submit `germline_short_variant_discovery` to the tenant from the checkout, with 
 
 ### Evidence
 
-None yet for the key and the download fallback as they are now.
+2026-12-21, on the current key: CACHE-REPEAT, CACHE-NOPOD (from Union's action records) and CACHE-GONE passed; runs in PR 240. CACHE-ADD, CACHE-NOTE and CACHE-CODE weren't rerun.
 
 2026-12-12, on the earlier key and result check, all passed; the run names and times are in PR 240. One repeat run had four hits that took 20 to 40 s each to come back, cause unknown.
 

@@ -28,7 +28,7 @@ deleting a companion has to reach its parent. Options to weigh:
 Won't be built, decided 2026-12-21: [[data-aware-caching]] no longer checks any
 cached result against the store, so a companion is no special case. A published
 one is fetched from the public copy. Otherwise the tool that needs it fails, and
-running the step that made it on its own restores it, which the workflow guide
-says.
+running the workflow with `overwrite_cache=True` makes it again, which the
+workflow guide says.
 
 Related: [[board]], [[data-aware-caching]], [[stale-companion-cache]]
