@@ -29,6 +29,9 @@
 - You will implement features piece by piece in a sequential fashion
 - Handle a single case well at first instead of trying to anticipate every way the app will be used
 - Do not add complexity until it is needed, which may be never
+- **Put simplicity and a clear mechanism ahead of defensive code.** Understand how the thing works (Flyte's cache, the index, a tool's output) and build on it directly, so that its behavior fits in a few sentences. Don't write a check, retry, fallback or wrapper for a case nobody has hit: prefer a plain failure whose error says what happened
+  - A clear mechanism shows its own weak points. Say them where the author of a task, workflow or notebook will meet them (the docstring, the guide, the error), with what they can write to be strict when their work needs it, such as pinning exact CIDs and an image digest for a publication. Correctness past the common case is the author's explicit choice, not hidden machinery in the SDK
+  - When a corner case comes up, in design or in review, the default answer is a sentence naming it. Code for it needs a case that really happened, or harm that can't be undone: leaked private data or credentials, or a user's files lost
 - Simple tests will be written before implementation, then implementation follows without pausing for test review. Since no human checks the tests up front, they have to check themselves:
   - Run each new test before implementing and confirm it fails for the expected reason (missing behavior, not an import error or broken fixture)
   - Assert observable behavior against literal expected values. If a test would still pass when the code under test returns `None`, rewrite the assertion or delete the test

@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Sweep Stargazer and its infra repo for inelegance and inconsistency, and prove each finding before reporting it. Covers dead or condensable modules, repeated code that wants a helper, the same thing done two ways, unnecessary or excessive tests, and docs that overexplain or are out of date. Use when asked to audit, sweep, tidy or find cruft across the codebase or a named part of it.
+description: Sweep Stargazer and its infra repo for inelegance and inconsistency, and prove each finding before reporting it. Covers dead or condensable modules, defensive code, repeated code that wants a helper, the same thing done two ways, unnecessary or excessive tests, and docs that overexplain or are out of date. Use when asked to audit, sweep, tidy or find cruft across the codebase or a named part of it.
 ---
 
 # Audit
@@ -35,6 +35,8 @@ By default the audit covers everything, at `origin/main` of both repos. The user
 - A package re-export in `__init__.py` is public, but backwards compatibility isn't a reason to keep it (AGENTS.md). Report it with the external callers you found, or with none.
 
 **Condensable.** A module that holds one helper for one caller. Two modules that cover the same concern. A wrapper that only forwards its arguments. A parameter that every caller passes the same value. A config knob that nothing sets. A class that could be a function.
+
+**Defensive code.** A check, retry, fallback or wrapper for a case that never happened, or that repeats what Flyte, the storage client or a type already guarantees. Show that nothing reaches it, or that the layer below already raises. Propose deleting it, with a sentence in the docstring or guide if the limit matters to an author.
 
 **Repetition.** The same block in three or more places, since two is often clearer than a helper. For each, propose the helper: its name, its signature, the call sites it replaces, and its home. The home is the lowest import layer every caller can import, per `src/stargazer/ruff.toml`. Drop the proposal if the helper needs flags to cover callers that really differ, because that is worse than the copies. The two repos share code only through the pin, so a copy across them is not a finding. Tests may repeat setup when it keeps each test readable on its own, so prefer a fixture only where the copies already drift or run long.
 

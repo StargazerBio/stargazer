@@ -34,7 +34,7 @@ Step 4 is usually one small script in `scratch/` that imports the real module an
    - **The infra pin.** The `StargazerBio/infra` repo imports Stargazer modules at its pinned commit, so a rename or signature change in one it imports breaks infra without any test here noticing.
    - **Notebooks.** Notebooks import SDK functions by name, and `@app.function` exports are imported across notebooks. A rename breaks them without any test in `tests/tasks/` noticing.
    - **Third-party behavior.** Read the installed library source in `.pixi/envs/default/`, not your memory of its API.
-4. **Rate each risk honestly.** A realistic chance of happening and a real cost if it does. Keep confirmed risks. List checked-and-cleared ones separately. Cite real `file:line`. A search that finds nothing is still an answer. Never invent a caller or an API.
+4. **Rate each risk honestly.** A realistic chance of happening and a real cost if it does. Keep confirmed risks. List checked-and-cleared ones separately. Cite real `file:line`. A search that finds nothing is still an answer. Never invent a caller or an API. A risk that is real but rare is a limit to state, not a reason for a guard.
 5. **Prove the one fact.** Write the script or test, run it, and paste what happened.
 
 ## Reply

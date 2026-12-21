@@ -158,16 +158,14 @@ docker run --rm --platform linux/amd64 -v "$PWD/tests/fixtures/<domain>:/data" <
 
 ### For Tasks
 - ✅ Basic functionality with valid input
-- ✅ Input validation and error handling
+- ✅ The error for a missing required input
 - ✅ Expected output files are created
 - ✅ Output format/content is correct
-- ✅ Edge cases (empty input, missing files, etc.)
 
 ### For Workflows
 - ✅ End-to-end pipeline with real data
 - ✅ Output format validation
 - ✅ Intermediate results are passed correctly
-- ✅ Pipeline handles errors gracefully
 
 ## What NOT to Test
 
@@ -176,7 +174,7 @@ docker run --rm --platform linux/amd64 -v "$PWD/tests/fixtures/<domain>:/data" <
 - ❌ That a task is callable or exported: `tests/unit/test_registry.py` checks every task and workflow defined is registered
 - ❌ Chosen values: a field's default, an asset's key string, a type's field list. Test what they do (`specialize()` picking the class, a round trip through keyvalues)
 - ❌ The same behaviour for each asset type: one test parametrized over `SDK_TYPES` (`conftest.py`) covers every type, including the next one
-- ❌ Every possible edge case (focus on common scenarios)
+- ❌ Corner cases nobody has hit. A test for one invites code to cover it; name the limit in the docstring or guide instead
 
 ## Running Tests
 

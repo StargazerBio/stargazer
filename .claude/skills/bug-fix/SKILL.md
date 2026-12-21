@@ -35,7 +35,7 @@ If two fixes built on the same assumption have failed, stop fixing and question 
 
 ## 3. Fix at the root
 
-Fix where the cause lives, not where the symptom shows. No `None` guards, broad `except`, or retries that silence the failure without explaining it. Revert any change made for a hypothesis that turned out wrong, including temporary logging.
+Fix where the cause lives, not where the symptom shows. No `None` guards, broad `except`, or retries that silence the failure without explaining it. Fix the case that happened; don't add code for its hypothetical neighbors, name them in the reply. Revert any change made for a hypothesis that turned out wrong, including temporary logging.
 
 ## 4. Verify on the same surface
 
