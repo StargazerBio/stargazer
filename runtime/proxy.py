@@ -876,18 +876,9 @@ async def http_proxy(request: Request, path: str) -> Response:
 
     # Non-HTML: stream the raw (still-encoded) bytes through, keeping
     # content-length/content-encoding — the byte count is unchanged.
-    async def _body():
-        """Relay upstream bytes; a pre-buffered response (e.g. a canned test
-        transport) has no live stream left, so fall back to its content."""
-        if resp.is_stream_consumed:
-            yield resp.content
-            return
-        async for chunk in resp.aiter_raw():
-            yield chunk
-
     out_headers = _response_headers(resp)
     return StreamingResponse(
-        _body(),
+        resp.aiter_raw(),
         status_code=resp.status_code,
         headers=out_headers,
         background=BackgroundTask(resp.aclose),

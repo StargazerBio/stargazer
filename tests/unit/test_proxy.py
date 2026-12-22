@@ -41,13 +41,28 @@ def _owner(monkeypatch):
     monkeypatch.setenv("SG_OWNER_SUBJECT", OWNER)
 
 
+class _Streamed(httpx.AsyncByteStream):
+    """A body still to be read, as a real upstream's is."""
+
+    def __init__(self, content: bytes):
+        self.content = content
+        self.closed = False
+
+    async def __aiter__(self):
+        yield self.content
+
+    async def aclose(self):
+        self.closed = True
+
+
 @pytest.fixture
 def upstream(monkeypatch):
     """Fake the marimo upstream behind the proxy's shared client.
 
     Installs an `httpx.MockTransport`-backed client as `proxy._upstream` and
     returns a `configure(handler)` callable plus a recorder capturing the last
-    upstream request (method, url, raw query, headers).
+    upstream request (method, url, raw query, headers) and its response's body
+    stream.
     """
     recorder: dict = {}
 
@@ -57,7 +72,13 @@ def upstream(monkeypatch):
             recorder["url"] = str(request.url)
             recorder["query"] = request.url.query.decode()
             recorder["headers"] = {k.lower(): v for k, v in request.headers.items()}
-            return respond(request)
+            response = respond(request)
+            recorder["stream"] = _Streamed(response.content)
+            return httpx.Response(
+                response.status_code,
+                headers=response.headers,
+                stream=recorder["stream"],
+            )
 
         monkeypatch.setattr(
             proxy,
@@ -401,9 +422,9 @@ def test_proxy_warns_on_every_page_once_the_manifest_refused_a_write(
 
 
 def test_proxy_streams_non_html_untouched(owner_client, upstream):
-    """Non-HTML bodies pass through byte-for-byte with their content type."""
+    """Non-HTML bodies pass through byte-for-byte, and the upstream is closed."""
     payload = bytes(range(256)) * 64
-    upstream(
+    recorder = upstream(
         lambda req: httpx.Response(
             200,
             content=payload,
@@ -415,6 +436,7 @@ def test_proxy_streams_non_html_untouched(owner_client, upstream):
 
     assert resp.status_code == 200
     assert resp.content == payload
+    assert recorder["stream"].closed
 
 
 def test_proxy_preserves_raw_query_string(owner_client, upstream):
