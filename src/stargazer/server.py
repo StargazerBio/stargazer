@@ -376,26 +376,26 @@ def prepare_issue_report(title: str, body: str) -> dict:
     but this is not a general privacy scrubber. MCP server versions are added
     and labeled separately from the notebook kernel.
 
-    Return the title/body for review and preserve report_id for submission.
+    Return the title/body for the user to review.
     """
     return issue_reporting.prepare(title, body)
 
 
 @mcp.tool()
-async def submit_issue_report(report_id: str, title: str, body: str) -> dict:
+async def submit_issue_report(title: str, body: str) -> dict:
     """Publish a public issue in StargazerBio/stargazer as the workspace bot.
 
     Call only when the user asks to file/report the issue, with the public
     title/body from prepare_issue_report (or their reviewed edits). No extra
     confirmation is needed if already authorized. Never include credentials,
     private data or unapproved identifiers. Needs a hosted dashboard configured
-    for reporting; no separate GitHub login is required. Returns the issue URL.
+    for reporting; no separate GitHub login is required. Returns the issue's URL
+    and number.
 
-    Preserve report_id AND the exact text on retries. After a timeout, never
-    create a new ID: the dashboard returns the existing issue or an explicit
-    unknown-outcome error without reposting it.
+    Each call files a new issue. If no response comes back, the report may
+    have been filed: check the repository's issues before sending it again.
     """
-    return await issue_reporting.submit(report_id, title, body)
+    return await issue_reporting.submit(title, body)
 
 
 # ---------------------------------------------------------------------------

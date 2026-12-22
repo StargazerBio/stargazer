@@ -13,8 +13,6 @@ import asyncio
 import os
 import platform
 from importlib.metadata import PackageNotFoundError, version
-from urllib.parse import urlsplit
-from uuid import UUID, uuid4
 
 import aiohttp
 from flyte.remote._client.auth._auth_utils import decode_api_key
@@ -24,6 +22,10 @@ from flyte.remote._client.auth._authenticators.client_credentials import (
 from flyte.remote._client.auth._client_config import RemoteClientConfigStore
 from flyte.remote._client.auth._session import normalize_rpc_endpoint
 from mcp.server.mcpserver.exceptions import ToolError
+
+_CHECK = (
+    "Check https://github.com/StargazerBio/stargazer/issues before sending it again."
+)
 
 
 def _public_text(title: str, body: str) -> tuple[str, str]:
@@ -65,7 +67,7 @@ def prepare(title: str, body: str) -> dict:
         "\nThese versions describe the MCP server, not necessarily the notebook kernel."
     )
     title, body = _public_text(title, body + "\n" + "\n".join(lines))
-    return {"report_id": str(uuid4()), "title": title, "body": body, "submitted": False}
+    return {"title": title, "body": body, "submitted": False}
 
 
 async def _dashboard_headers() -> dict[str, str]:
@@ -98,23 +100,12 @@ async def _dashboard_headers() -> dict[str, str]:
     return {"Authorization": next(iter(headers.headers.values()))}
 
 
-async def submit(report_id: str, title: str, body: str) -> dict:
-    """Send reviewed public text once; preserve the report ID on an uncertain outcome."""
+async def submit(title: str, body: str) -> dict:
+    """Send reviewed public text to the dashboard, which files the issue."""
     dashboard = os.environ.get("STARGAZER_ADMIN_URL", "").rstrip("/")
-    url = urlsplit(dashboard)
-    if (
-        url.scheme != "https"
-        or not url.netloc
-        or url.username
-        or url.password
-        or url.query
-        or url.fragment
-    ):
+    # The project's token is never sent in the clear.
+    if not dashboard.startswith("https://"):
         raise ToolError("Issue submission needs a hosted dashboard HTTPS URL.")
-    try:
-        report_id = str(UUID(report_id))
-    except ValueError:
-        raise ToolError("Use the report_id returned by prepare_issue_report.") from None
     title, body = _public_text(title, body)
     headers = await _dashboard_headers()
     try:
@@ -122,39 +113,20 @@ async def submit(report_id: str, title: str, body: str) -> dict:
             aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as client,
             client.post(
                 dashboard + "/issues",
-                json={"report_id": report_id, "title": title, "body": body},
+                json={"title": title, "body": body},
                 headers=headers,
                 allow_redirects=False,
             ) as response,
         ):
-            if response.status not in (200, 201):
-                try:
-                    data = await response.json()
-                except ValueError, aiohttp.ContentTypeError:
-                    data = {}
-                if not isinstance(data, dict):
-                    data = {}
-                detail = (
-                    data.get("detail")
-                    or data.get("error")
-                    or "The dashboard refused the report."
-                )
-                raise ToolError(
-                    f"{detail} (HTTP {response.status}; report ID {report_id})"
-                )
-            result = await response.json()
+            if response.status == 201:
+                return await response.json()
+            try:
+                detail = (await response.json())["error"]
+            except ValueError, KeyError, TypeError, aiohttp.ContentTypeError:
+                detail = f"The report may not have been filed. {_CHECK}"
+            raise ToolError(f"{detail} (HTTP {response.status})")
     except TimeoutError, aiohttp.ClientError:
         raise ToolError(
-            f"The dashboard's response was lost. Keep report ID {report_id}; retry only with this same ID and text."
+            "No response from the dashboard, so the report may have been filed. "
+            + _CHECK
         ) from None
-    if (
-        not isinstance(result, dict)
-        or result.get("report_id") != report_id
-        or not result.get("url", "").startswith(
-            "https://github.com/StargazerBio/stargazer/issues/"
-        )
-    ):
-        raise ToolError(
-            f"Unexpected reporting response; keep report ID {report_id} and check existing issues."
-        )
-    return result
