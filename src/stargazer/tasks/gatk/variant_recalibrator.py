@@ -87,13 +87,9 @@ async def variant_recalibrator(
 
     for r, r_path in zip(resources, resource_paths, strict=True):
         name = r.resource_name or "unknown"
-        known = r.known or "false"
-        training = r.training or "false"
-        truth = r.truth or "false"
-        prior = r.prior or "10"
         cmd.extend(
             [
-                f"--resource:{name},known={known},training={training},truth={truth},prior={prior}",
+                f"--resource:{name},known={r.known},training={r.training},truth={r.truth},prior={r.prior}",
                 r_path,
             ]
         )
@@ -109,14 +105,10 @@ async def variant_recalibrator(
         mode=mode,
         build=ref.build,
         variants_cid=vcf.cid,
-    )
-    await VQSRModelIndex.store(
-        output_dir / f"{output_recal.name}.idx",
-        sample_id=sample_id,
-        companion_of=model.cid,
-    )
-    await VQSRTranches.store(
-        output_tranches, sample_id=sample_id, companion_of=model.cid
+        companions={
+            VQSRModelIndex: output_dir / f"{output_recal.name}.idx",
+            VQSRTranches: output_tranches,
+        },
     )
 
     return model
