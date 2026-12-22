@@ -169,10 +169,7 @@ class StorageClient:
         for value in (cid, name):
             if not value or value in (".", "..") or "/" in value or "\\" in value:
                 raise ValueError(f"Expected one path component, got {value!r}")
-        target = self.local_dir / cid / name
-        if not target.resolve().is_relative_to(self.local_dir.resolve()):
-            raise ValueError(f"Cache path component escapes the cache: {name!r}")
-        return target
+        return self.local_dir / cid / name
 
     def gateway_uri(self, cid: str) -> str:
         """Where the public IPFS gateway serves `cid`."""
