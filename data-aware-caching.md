@@ -94,10 +94,10 @@ no input carries a hash.
       an asset's path to its index row, then the public gateway, and raises an
       error naming the file when it's nowhere. Decided 2026-12-21, in place of
       a task class that checked every result.
-- [x] `dispatch` and the MCP server, asked to run one task rather than a
-      workflow, run it (`overwrite_cache=True`). That doesn't change what a
-      workflow reuses: Flyte keeps the two under separate entries (measured
-      2026-12-21, cause unknown).
+- [x] `dispatch` and the MCP server start one task with Flyte's defaults, so
+      it reuses its own stored result. Decided 2026-12-22, over always running
+      it: a rerun doesn't restore a deleted result for a workflow, since Flyte
+      keeps the two under separate entries (measured 2026-12-21, cause unknown).
 
 ### Piece 4: docs
 
