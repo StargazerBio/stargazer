@@ -13,11 +13,11 @@ from types import SimpleNamespace
 import flyte
 import pytest
 from conftest import FakePublicTier
-from flyte._cache.cache import VersionParameters
+from flyte._cache.cache import VersionParameters, cache_from_request
 from flyte.io import File
 
 from stargazer.assets import R1, Asset
-from stargazer.caching import cache_enabled, fresh_run, task_cache
+from stargazer.caching import task_cache
 from stargazer.execution import collect_outputs
 from stargazer.registry import TaskRegistry
 from unit import cache_probe as probe
@@ -234,44 +234,25 @@ async def test_a_hit_whose_published_file_was_deleted_is_fetched_without_running
 def test_every_workflow_is_uncached_and_every_task_cached():
     """A cached workflow would hand back old query results; an uncached task re-runs for nothing."""
     registry = TaskRegistry()
+
+    def cached(info):
+        return cache_from_request(info.task_obj.cache).is_enabled()
+
     workflows = registry.list_tasks(category="workflow")
     tasks = registry.list_tasks(category="task")
     assert workflows and tasks
-    assert [w.name for w in workflows if cache_enabled(w.task_obj)] == []
-    assert [t.name for t in tasks if not cache_enabled(t.task_obj)] == []
+    assert [w.name for w in workflows if cached(w)] == []
+    assert [t.name for t in tasks if not cached(t)] == []
 
 
 # --- running one task on its own ---------------------------------------
 
 
-async def run_alone(task, options=None, **inputs):
-    """Run `task` itself (not a parent's call to it) in local mode and return its output."""
-    runner = flyte.with_runcontext(mode="local", **(options or {}))
-    started = await runner.run.aio(task, **inputs)
-    return next(iter((await collect_outputs(started, task, local=True)).values()))
-
-
-async def test_a_task_run_on_its_own_hits_and_local_mode_ignores_overwrite_cache():
-    """The control for `fresh_run`: Flyte's local mode reuses a result for a task run
-    on its own, and `overwrite_cache` doesn't change that there."""
-    await run_alone(probe.echo, read=read())
-    await run_alone(probe.echo, {"overwrite_cache": True}, read=read())
+async def test_a_task_run_on_its_own_hits():
+    """Run itself rather than called by a workflow, a task reuses its result too."""
+    assert await run(probe.echo, read=read()) == "s1/"
+    assert await run(probe.echo, read=read()) == "s1/"
     assert probe.RUNS == ["s1"]
-
-
-async def test_fresh_run_runs_a_task_on_its_own_again_locally():
-    """Run on its own with `fresh_run`'s options, a cached task's body runs every time."""
-    options = fresh_run(probe.echo, "local")
-    await run_alone(probe.echo, options, read=read())
-    await run_alone(probe.echo, options, read=read())
-    assert probe.RUNS == ["s1", "s1"]
-
-
-def test_fresh_run_options_by_where_a_task_runs():
-    """A cluster refreshes the cached result; a workflow keeps the run as it is."""
-    assert fresh_run(probe.echo, "remote") == {"overwrite_cache": True}
-    assert fresh_run(probe.echo_flow, "remote") == {}
-    assert fresh_run(probe.echo_flow, "local") == {}
 
 
 async def test_a_task_called_outside_a_run_just_runs():

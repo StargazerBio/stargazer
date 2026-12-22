@@ -19,7 +19,7 @@ A task call is reused when the call is the same as an earlier one. What counts a
 - **The version is the task's own body, under a salt.** Flyte's `auto` cache hashes the task function, so editing its body runs it again. The salt, `task_cache()` in `stargazer.caching`, set on each domain environment, is `CACHE_VERSION`, the domain's lock (the tools), and the store and owner the process is set to, so a tool upgrade runs tasks again and nothing is shared across stores or owners. Nothing else counts, `env.py`'s resources and the code a task calls included: bump `CACHE_VERSION` when a change to a shared helper alters results.
 - **Workflows aren't cached.** A workflow queries the asset graph, so it runs every time, and the tasks it calls are reused where their inputs are unchanged: a re-run after a sample is added runs only that sample's tasks and the steps that gather across samples.
 - **A cached result isn't checked against the store.** It names its files by CID and location, and either may be deleted later. Fetching one that was published finds the public copy ([Writing and reading](configuration.md#writing-and-reading)); fetching one that wasn't fails, naming the file, until the workflow runs with `overwrite_cache=True`, which runs every step and replaces their stored results.
-- **A task run on its own runs.** `dispatch` and the MCP server's `run_task` run the one task asked for without reusing a stored result. Flyte stores a task run on its own apart from the same task called by a workflow, so this doesn't change what the workflow reuses.
+- **A task run on its own is cached too.** Flyte stores its result apart from the same task called by a workflow, so neither reuses, or replaces, the other's.
 
 ## Available Tasks
 
