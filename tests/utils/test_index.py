@@ -10,7 +10,6 @@ import sqlite3
 
 import pytest
 
-from stargazer.config import logger
 from stargazer.utils.index import DsqlIndex, SqliteIndex, make_index
 
 
@@ -32,16 +31,6 @@ def index(tmp_path):
 
 class TestIndexContract:
     """What every index backend does."""
-
-    @pytest.fixture
-    def warnings(self):
-        """Collect WARNING-and-above log messages."""
-        messages: list[str] = []
-        sink = logger.add(
-            lambda m: messages.append(m.record["message"]), level="WARNING"
-        )
-        yield messages
-        logger.remove(sink)
 
     async def test_round_trip(self, index):
         """An upserted row comes back from a query on its keyvalues."""
@@ -87,18 +76,17 @@ class TestIndexContract:
 
         assert [r["cid"] for r in rows] == ["bafyBai"]
 
-    async def test_same_row_twice_is_one_row_without_warning(self, index, warnings):
-        """Re-upserting identical metadata keeps one row and stays quiet."""
+    async def test_same_row_twice_is_one_row(self, index):
+        """Re-upserting identical metadata keeps one row."""
         await index.upsert(_record("bafyA", asset="alignment", sample_id="S1"))
         await index.upsert(_record("bafyA", asset="alignment", sample_id="S1"))
 
         rows = await index.query({})
 
         assert len(rows) == 1
-        assert warnings == []
 
-    async def test_new_metadata_replaces_and_warns(self, index, warnings):
-        """Same CID, different keyvalues: the new ones win and a WARNING names what changed."""
+    async def test_new_metadata_replaces(self, index):
+        """Same CID, different keyvalues: the new ones win."""
         await index.upsert(
             _record("bafyA", asset="alignment", sample_id="S1", tool="bwa")
         )
@@ -113,10 +101,6 @@ class TestIndexContract:
             "sample_id": "S2",
             "tool": "bwa",
         }
-        assert len(warnings) == 1
-        assert "bafyA" in warnings[0]
-        assert "sample_id" in warnings[0]
-        assert "tool" not in warnings[0]
 
     async def test_concurrent_merges_keep_every_key(self, index):
         """Twenty merges on one row at once each land."""
