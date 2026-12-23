@@ -16,9 +16,9 @@ Tasks and workflows are not registered as individual MCP tools. The client disco
 
 ### Issue reporting
 
-`prepare_issue_report(title, body)` returns a local draft with a report ID and MCP server package versions. These versions are labeled separately from the notebook kernel, which can use a different environment. The agent supplies a minimal reproduction, expected and actual behavior, and a sanitized traceback. Preparation reads no notebook files, data or logs and makes no network request. Known environment credential values are redacted; the caller remains responsible for removing private data and identifiers from the supplied text.
+`prepare_issue_report(title, body)` returns a local draft with MCP server package versions. These versions are labeled separately from the notebook kernel, which can use a different environment. The agent supplies a minimal reproduction, expected and actual behavior, and a sanitized traceback. Preparation reads no notebook files, data or logs and makes no network request. Known environment credential values are redacted; the caller remains responsible for removing private data and identifiers from the supplied text.
 
-`submit_issue_report(report_id, title, body)` publishes the report through the hosted dashboard, which holds the GitHub credential and prevents duplicate filings. Local SDK clients can prepare drafts but cannot submit without a hosted dashboard and its project credential. Submission does not upload notebooks or data.
+`submit_issue_report(title, body)` publishes the report through the hosted dashboard, which holds the GitHub credential, and returns the issue's URL and number. Each call files a new issue, so when no response comes back, the report may have been filed: check the repository's issues before sending it again. Local SDK clients can prepare drafts but cannot submit without a hosted dashboard and its project credential. Submission does not upload notebooks or data.
 
 ## Resources
 
