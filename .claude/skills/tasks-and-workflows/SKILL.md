@@ -27,7 +27,7 @@ A task wraps one bioinformatics tool and does one thing. A workflow composes tas
 - **Where:** the domain subdirectory of `src/stargazer/tasks/` (`gatk/`, `general/`, `scrna/`), one file per tool. Related tasks can share a module (`bwa_index` and `bwa_mem`).
 - **Name:** `{action}_{tool}` or the tool's own verb (`bwa_mem`, `sort_sam`, `haplotype_caller`).
 - **Image:** the tool, and any package the core doesn't have, must be in the header of the environment's `env.py`: conda-forge and bioconda packages under `[tool.pixi.dependencies]`, PyPI ones under `dependencies`. If it isn't, add it, run `pixi run python cli/lock_envs.py`, and say so. A domain's packages import inside the task body, so importing the task never needs them.
-- **Inputs:** validate them first, with errors that say what to fix. A missing input is never made up for by doing another task's work: raise, naming the task that produces it.
+- **Inputs:** check that the required ones are there first, with errors that say what to fix. Don't re-check what `fetch()`, `run()` and `store()` already raise on. A missing input is never made up for by doing another task's work: raise, naming the task that produces it.
 
 ```python
 # src/stargazer/tasks/{domain}/{tool}.py

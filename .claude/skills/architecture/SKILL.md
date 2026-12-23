@@ -15,10 +15,11 @@ Design a feature as a ticket, and keep the architecture docs in sync with the co
 ## Core Principles
 
 1. **Understand Before Designing**: Read existing code and specs before proposing changes
-2. **Incremental Delivery**: Break features into phases that can be implemented and tested independently
-3. **Consistency**: Align with existing patterns in the codebase
-4. **No Code in Specs**: Specs describe contracts and concepts, not implementation details
-5. **Code in Tickets Only**: Implementation details and code snippets belong in a ticket's plan
+2. **Simple, Clear Mechanism First**: Choose the design whose behavior fits in a few sentences, and use what Flyte or the storage client already does before building beside it. A corner case gets a sentence, not a component (AGENTS.md, Dev Process)
+3. **Incremental Delivery**: Break features into phases that can be implemented and tested independently
+4. **Consistency**: Align with existing patterns in the codebase
+5. **No Code in Specs**: Specs describe contracts and concepts, not implementation details
+6. **Code in Tickets Only**: Implementation details and code snippets belong in a ticket's plan
 
 ## Tickets
 
@@ -56,6 +57,7 @@ Related: [[board]], [[other-ticket]], [[wiki-page]]
 - **Include Code**: Show before/after snippets where they clarify; tickets are the one place outside `src/` that holds code
 - **Piece Incrementally**: Each piece ships and tests on its own, ticked off as it lands
 - **Document Decisions**: Explain WHY, not just WHAT
+- **State the Mechanism and Its Limits**: How it works in a few sentences, then what it doesn't cover and what an author can write to be strict about it. When a simpler design covers the common case, plan that one
 - **Keep the Scope Explicit**: List the files the change touches when it spans several
 
 ## Documentation
