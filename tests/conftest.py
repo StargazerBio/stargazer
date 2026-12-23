@@ -10,7 +10,9 @@ PINATA_JWT is stripped before any stargazer imports, so storage runs without
 the public tier; the pinata tier's conftest sets it back for its own tests.
 
 Every test runs against its own empty store, index and cache under tmp_path
-(`isolated_storage`, autouse), so nothing reads or writes ~/.stargazer.
+(`isolated_storage`, autouse), so nothing reads or writes ~/.stargazer, and
+against its own Flyte local-mode cache (`isolated_flyte_cache`, autouse), so
+nothing reads or writes the one in ~/.flyte.
 """
 
 import importlib.util
@@ -25,6 +27,7 @@ from types import SimpleNamespace
 os.environ.pop("PINATA_JWT", None)
 
 import pytest
+from flyte._persistence._db import LocalDB
 
 import stargazer.assets as _assets_mod
 import stargazer.utils.storage as _storage_mod
@@ -222,6 +225,21 @@ def isolated_storage(tmp_path, monkeypatch):
     client = make_client(tmp_path / "storage")
     monkeypatch.setattr(_storage_mod, "get_client", lambda: client)
     return client
+
+
+@pytest.fixture(autouse=True)
+def isolated_flyte_cache(tmp_path, monkeypatch):
+    """Keep local mode's task cache and run records in an empty database under tmp_path.
+
+    Flyte opens one connection to a database in `~/.flyte` and reuses it for
+    the process, so the connection is dropped before and after each test.
+    """
+    monkeypatch.setattr(
+        LocalDB, "_get_cache_dir", staticmethod(lambda: tmp_path / "flyte-cache")
+    )
+    LocalDB.close_sync()
+    yield
+    LocalDB.close_sync()
 
 
 def load_proxy():

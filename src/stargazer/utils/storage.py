@@ -20,6 +20,9 @@ Where asset bytes and metadata live, and the local cache in front of them.
   set, `query()` merges Pinata's public records in (the user's own row wins
   on a shared CID), and public files download from the IPFS gateway.
   `companions()` decides which public companions join the user's own.
+- **A download** whose file is no longer where the asset says looks for it
+  in the user's storage, then on the gateway, so a deleted file that was
+  published is still fetched.
 - **The cache** is `<STARGAZER_LOCAL>/<cid>/<name>`. Uploads seed it,
   downloads fill it, and `Asset.fetch()` hardlinks companions next to their
   asset. A file named by its own CID never changes; a companion linked into
@@ -119,7 +122,12 @@ async def _fetch_http(url: str, dest: Path) -> None:
     an `https://` path outside a task ("Timeout context manager should be
     used inside a task").
     """
-    async with aiohttp.ClientSession() as session, session.get(url) as response:
+    # aiohttp's default caps the whole request at 5 minutes, too short for a BAM.
+    timeout = aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=60)
+    async with (
+        aiohttp.ClientSession(timeout=timeout) as session,
+        session.get(url) as response,
+    ):
         response.raise_for_status()
         async with aiofiles.open(dest, "wb") as fh:
             async for chunk in response.content.iter_chunked(1024 * 1024):
@@ -231,6 +239,19 @@ class StorageClient:
             return row["uri"], row["name"]
         return None, None
 
+    async def _locate(self, cid: str) -> tuple[str, str]:
+        """The `(uri, name)` to fetch `cid` from: the user's copy, else the gateway.
+
+        A row whose file is gone still names it. So does a row pointing at
+        the gateway, which `flyte.storage.exists` can't see outside a task.
+        """
+        row = await self.index.get(cid)
+        if row is None:
+            return self.gateway_uri(cid), cid
+        if await flyte.storage.exists(row["uri"]):
+            return row["uri"], row["name"]
+        return self.gateway_uri(cid), row["name"]
+
     def staging_uri(self, upload_id: str, name: str) -> str:
         """Where a file uploaded in pieces is written, before its CID is known."""
         return f"{self.store_root}/users/{_owner()}/uploads/{upload_id}/{name}"
@@ -259,33 +280,40 @@ class StorageClient:
         also linked into that directory (how companions land beside their
         asset), replacing a different file of the same name there. An asset
         with no CID is a local file that was never stored: it is returned in
-        place. An asset with a CID but no file is located through the index,
-        or failing that the public IPFS gateway, and its `path` is set to
-        what was found.
+        place. An asset with a CID and either no path, or a path with nothing
+        at it, is located through the index, or failing that the public IPFS
+        gateway, and its `path` is set to what was found. A path keeps its
+        file name.
 
         Raises:
-            FileNotFoundError: when the asset has neither a file nor a CID, or
-                no CID and its local file doesn't exist
+            FileNotFoundError: when the asset has neither a file nor a CID, no
+                CID and its local file doesn't exist, or it had to be located
+                and the gateway refuses it
         """
-        if asset.path is None:
-            if not asset.cid:
-                raise FileNotFoundError("Asset has neither a file nor a CID")
-            row = await self.index.get(asset.cid)
-            if row is not None:
-                asset.path = File(path=row["uri"], name=row["name"], hash=asset.cid)
-            else:
-                asset.path = File(
-                    path=self.gateway_uri(asset.cid), name=asset.cid, hash=asset.cid
-                )
-        source = asset.path.path
         if not asset.cid:
-            local = Path(source)
+            if asset.path is None:
+                raise FileNotFoundError("Asset has neither a file nor a CID")
+            local = Path(asset.path.path)
             if not local.exists():
-                raise FileNotFoundError(f"{source} doesn't exist and has no CID")
+                raise FileNotFoundError(
+                    f"{asset.path.path} doesn't exist and has no CID"
+                )
             return local
 
-        name = asset.path.name or source.rstrip("/").rsplit("/", 1)[-1]
-        own = self.cache_path(asset.cid, name)
+        source = name = own = None
+        if asset.path is not None:
+            source = asset.path.path
+            name = asset.path.name or source.rstrip("/").rsplit("/", 1)[-1]
+            own = self.cache_path(asset.cid, name)
+        located = source is None or (
+            not own.exists()
+            and not source.startswith(("http://", "https://"))
+            and not await flyte.storage.exists(source)
+        )
+        if located:
+            source, found = await self._locate(asset.cid)
+            name = name or found
+            own = self.cache_path(asset.cid, name)
         if not own.exists():
             if Path(source).exists():
                 await asyncio.to_thread(_materialize, Path(source), own, copy=True)
@@ -301,8 +329,18 @@ class StorageClient:
                     else:
                         await flyte.storage.get(source, str(part))
                     part.replace(own)
+                except aiohttp.ClientResponseError as exc:
+                    if not located:
+                        raise
+                    raise FileNotFoundError(
+                        f"{name} ({asset.cid}) is neither in your storage nor "
+                        f"public (the gateway answered {exc.status}). Run the "
+                        "workflow with overwrite_cache=True to make it again."
+                    ) from exc
                 finally:
                     part.unlink(missing_ok=True)
+        if located:
+            asset.path = File(path=source, name=name, hash=asset.cid)
         if directory is None:
             return own
         target = Path(directory) / name

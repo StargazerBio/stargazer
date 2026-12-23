@@ -711,3 +711,121 @@ async def test_concurrent_downloads_of_one_file_both_succeed(client, tmp_path):
         )
         results = await asyncio.gather(client.download(asset), client.download(asset))
     assert [p.read_bytes() for p in results] == [b"shared bytes", b"shared bytes"]
+
+
+@pytest.fixture
+def published(tmp_path, monkeypatch):
+    """A client with a public tier, and `s1.bam` both stored and published."""
+    public = FakePublicTier(tmp_path / "gateway")
+    c = make_client(tmp_path, public=public, gateway=str(public.gateway))
+    monkeypatch.setattr(storage_mod, "get_client", lambda: c)
+    public.add("s1.bam", b"BAM published", asset="alignment")
+    return c
+
+
+@pytest.mark.parametrize("bare", [False, True], ids=["with-path", "cid-only"])
+@pytest.mark.parametrize("what", ["file-and-row", "file-only"])
+async def test_a_deleted_copy_of_a_published_file_comes_from_the_public_tier(
+    published, tmp_path, monkeypatch, what, bare
+):
+    """The download falls back to the gateway, under the original name."""
+    aln = await Alignment.store(
+        _write(tmp_path / "w" / "s1.bam", b"BAM published"), sample_id="S1"
+    )
+    stored = Path(aln.path.path)
+    if what == "file-and-row":
+        await published.delete(aln)
+    else:
+        stored.unlink()
+    pod = make_client(tmp_path, cache="pod", gateway=published.gateway)
+    # A bare CID takes its name from the row, so with no row it has only the CID.
+    asset = Alignment(cid=aln.cid) if bare else aln
+    name = aln.cid if bare and what == "file-and-row" else "s1.bam"
+
+    local = await pod.download(asset)
+
+    assert local == tmp_path / "pod" / aln.cid / name
+    assert local.read_bytes() == b"BAM published"
+    assert asset.path.path == f"{tmp_path}/gateway/ipfs/{aln.cid}"
+
+
+async def test_a_stale_path_uses_the_row(client, tmp_path):
+    """A path with nothing at it is replaced by where the index has the file."""
+    aln = await Alignment.store(
+        _write(tmp_path / "w" / "s1.bam", b"BAM moved"), sample_id="S1"
+    )
+    stored = aln.path.path
+    stale = Alignment(
+        cid=aln.cid, path=File(path=str(tmp_path / "gone" / "x"), name="s1.bam")
+    )
+
+    local = await make_client(tmp_path, cache="pod").download(stale)
+
+    assert local == tmp_path / "pod" / aln.cid / "s1.bam"
+    assert local.read_bytes() == b"BAM moved"
+    assert stale.path.path == stored
+
+
+@pytest.mark.parametrize("bare", [False, True], ids=["with-path", "cid-only"])
+async def test_a_file_gone_everywhere_says_how_to_get_it_back(client, tmp_path, bare):
+    """Neither stored nor public: one error naming the file, over the gateway's."""
+
+    async def refuse(request):
+        return web.Response(status=403)
+
+    app = web.Application()
+    app.router.add_get("/ipfs/{cid}", refuse)
+    aln = await Alignment.store(
+        _write(tmp_path / "w" / "s1.bam", b"BAM lost"), sample_id="S1"
+    )
+    await client.delete(aln)
+    asset = Alignment(cid=aln.cid) if bare else aln
+    name = aln.cid if bare else "s1.bam"
+
+    async with TestServer(app) as server:
+        pod = make_client(tmp_path, cache="pod", gateway=str(server.make_url("")))
+        with pytest.raises(FileNotFoundError) as err:
+            await pod.download(asset)
+
+    assert str(err.value) == (
+        f"{name} ({aln.cid}) is neither in your storage nor public (the gateway "
+        "answered 403). Run the workflow with overwrite_cache=True to make it again."
+    )
+    assert err.value.__cause__.status == 403
+
+
+async def test_a_cached_copy_is_returned_without_looking_for_the_file(
+    client, tmp_path, monkeypatch
+):
+    """The local cache answers first, so a cached file costs no store lookup."""
+    aln = await Alignment.store(
+        _write(tmp_path / "w" / "s1.bam", b"BAM cached"), sample_id="S1"
+    )
+    Path(aln.path.path).unlink()
+
+    async def lookup(path, **kwargs):
+        raise AssertionError(f"looked up {path}")
+
+    monkeypatch.setattr(flyte.storage, "exists", lookup)
+
+    assert (await client.download(aln)).read_bytes() == b"BAM cached"
+
+
+async def test_a_bare_cid_keeps_the_name_of_a_row_that_points_at_the_gateway(
+    published, tmp_path
+):
+    """A fetched bundle's row: its file is public, and keeps its name."""
+    cid = published.public.records[0]["cid"]
+    await published.index.upsert(
+        {
+            "cid": cid,
+            "uri": published.gateway_uri(cid),
+            "name": "s1.bam",
+            "keyvalues": {"asset": "alignment"},
+        }
+    )
+
+    local = await published.download(Alignment(cid=cid))
+
+    assert local == tmp_path / "local" / cid / "s1.bam"
+    assert local.read_bytes() == b"BAM published"

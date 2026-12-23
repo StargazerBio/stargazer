@@ -4,6 +4,7 @@
 spec: [docs/architecture/types.md](../architecture/types.md)
 """
 
+import stargazer.assets.transformer  # noqa: F401  registers `Asset` with Flyte
 from stargazer.assets.alignment import (
     Alignment,
     AlignmentIndex,

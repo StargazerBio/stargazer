@@ -202,6 +202,6 @@ class TestRefusalsReachTheClient:
 
         monkeypatch.setattr(_storage, "_fetch_http", _refuse)
         with pytest.raises(
-            ToolError, match=rf"{UNKNOWN_CID} isn't in your storage.*403"
+            ToolError, match=rf"\({UNKNOWN_CID}\) is neither in your storage.*403"
         ):
             await server.download_file(UNKNOWN_CID)

@@ -43,7 +43,7 @@ pixi run pytest -m postgres                # the index on Postgres, in Docker
 pixi run pytest -m dsql                    # the index on the real DSQL cluster
 ```
 
-- **Unit** (`tests/assets`, `notebooks`, `unit`, `utils`) is the cheap tests that need only Python. Each test gets its own empty store, index and cache and no `PINATA_JWT`.
+- **Unit** (`tests/assets`, `notebooks`, `unit`, `utils`) is the cheap tests that need only Python. Each test gets its own empty store, index, download cache and Flyte local-mode cache, and no `PINATA_JWT`.
 - **Tasks** (`tests/tasks`) runs each task's tests in the image the task runs in, so the GATK and alignment tools never need to be on your machine. Run it when you add or change a task. Pass paths or `-k` for a subset.
 - **Devbox** (`tests/devbox`) is anything that needs a cluster. The devbox must be up with its setup applied and `FLYTE_IMAGE_REGISTRY` exported.
 - **Pinata** (`tests/pinata`) calls the real Pinata API with the key in `tests/.secrets/pinata_jwt`.
@@ -82,6 +82,8 @@ Every change goes through a pull request — nothing is committed directly to `m
 2. Commit as you go, one change per worktree.
 3. When tests pass and the change works on its real surface, push and open a PR with `gh pr create --base main`. Say what changed and why, how you verified it, and anything deferred.
 4. A maintainer reviews and merges. Address feedback with further commits on the same branch, then remove the worktree (`git worktree remove`) and `git pull` in your main checkout.
+
+A task's cached result is keyed on the task's own body, so bump `CACHE_VERSION` in `src/stargazer/caching.py` when a change to shared code it calls alters results.
 
 ## Previewing the Docs
 
