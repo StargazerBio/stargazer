@@ -8,11 +8,9 @@ extensions, which the tasks pass in.
 spec: [docs/architecture/tasks.md](../architecture/tasks.md)
 """
 
-import asyncio
 import shlex
 
 from stargazer.assets import R1, R2, AlignerIndex, Alignment, Reference
-from stargazer.config import logger
 from stargazer.utils import run, temp_dir
 
 BWA_INDEX_EXTENSIONS = (".amb", ".ann", ".bwt", ".pac", ".sa")
@@ -95,25 +93,7 @@ async def align_reads(
         " ".join(shlex.quote(str(c)) for c in mem_cmd)
         + f" | samtools view -bS -o {shlex.quote(str(output_bam))} -"
     )
-    logger.info(f"Running: {pipeline}")
-    process = await asyncio.create_subprocess_exec(
-        "bash",
-        "-o",
-        "pipefail",
-        "-c",
-        pipeline,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        cwd=str(output_dir),
-    )
-    stdout, stderr = await process.communicate()
-    if process.returncode != 0:
-        error_parts = [f"Command {binary} failed with code {process.returncode}:"]
-        if stderr_str := stderr.decode("utf-8").strip():
-            error_parts.append(f"stderr:\n{stderr_str}")
-        if stdout_str := stdout.decode("utf-8").strip():
-            error_parts.append(f"stdout:\n{stdout_str}")
-        raise RuntimeError("\n".join(error_parts))
+    await run(["bash", "-o", "pipefail", "-c", pipeline], cwd=output_dir)
 
     return await Alignment.store(
         output_bam,

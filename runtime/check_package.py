@@ -36,10 +36,9 @@ def check(source: Path, wheel: Path | None = None) -> None:
     assert not differences, f"Python source mismatches: {differences}"
     print(f"All {len(expected)} Python files match source", flush=True)
     if wheel is None:
-        import stargazer.tasks
-        from stargazer.tasks.scrna.env import scrna_env
+        import stargazer.tasks  # noqa: F401
+        from stargazer.tasks.scrna.env import scrna_env  # noqa: F401
 
-        assert stargazer.tasks is not None and scrna_env is not None
         print("Installed stargazer.tasks and scrna_env imports passed", flush=True)
 
 

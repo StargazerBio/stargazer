@@ -160,7 +160,5 @@ async def subset_reads(
     r2_cid = compute_cid(r2_path)
     r1 = await R1.store(r1_path, sample_id=sample_id, mate_cid=r2_cid, keyvalues=extras)
     r2 = await R2.store(r2_path, sample_id=sample_id, mate_cid=r1.cid, keyvalues=extras)
-    if r2.cid != r2_cid:
-        raise RuntimeError(f"R2 stored as {r2.cid}, not the {r2_cid} R1 points at")
 
     return r1, r2

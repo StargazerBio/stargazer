@@ -34,8 +34,6 @@ import boto3
 import certifi
 import psycopg
 
-from stargazer.config import logger
-
 T = TypeVar("T")
 
 # The URL schemes `make_index` opens as a `PostgresIndex`, and as a `DsqlIndex`.
@@ -99,11 +97,6 @@ def _row(values: tuple) -> dict:
     }
 
 
-def _changed_keys(old: dict, new: dict) -> list[str]:
-    """Keys added, removed, or given a different value."""
-    return sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
-
-
 class SqlIndex:
     """The index's five calls, written once in SQL that SQLite and Postgres share.
 
@@ -156,38 +149,24 @@ class SqlIndex:
         return (" AND ".join(clauses) or "TRUE"), params
 
     def _upsert_sync(self, record: dict) -> dict:
-        """Insert or replace one row, warning when its keyvalues change."""
-        cid = record["cid"]
-        keyvalues = dict(record["keyvalues"])
-
-        def work(execute):
-            """Read the old keyvalues and write the row, in one transaction."""
-            existing = execute(
-                f"SELECT keyvalues FROM {self.table} WHERE cid = ?", [cid]
-            ).fetchone()
-            if existing is not None:
-                changed = _changed_keys(_decode(existing[0]), keyvalues)
-                if changed:
-                    logger.warning(
-                        f"Asset {cid} re-uploaded with different metadata; "
-                        f"replacing keys {changed}"
-                    )
-            return execute(
+        """Insert or replace one row."""
+        stored = self.write(
+            lambda execute: execute(
                 f"INSERT INTO {self.table} ({_COLUMNS}) "
                 f"VALUES (?, ?, ?, CAST(? AS {self._JSON_TYPE}), ?) "
                 "ON CONFLICT (cid) DO UPDATE SET uri = excluded.uri, "
                 "name = excluded.name, keyvalues = excluded.keyvalues "
                 f"RETURNING {_COLUMNS}",
                 [
-                    cid,
+                    record["cid"],
                     record["uri"],
                     record["name"],
-                    json.dumps(keyvalues),
+                    json.dumps(record["keyvalues"]),
                     datetime.now(UTC).isoformat(),
                 ],
             ).fetchone()
-
-        return _row(self.write(work))
+        )
+        return _row(stored)
 
     def _merge_sync(self, cid: str, patch: dict[str, str]) -> dict:
         """Merge keyvalues onto a row in one statement."""
@@ -211,8 +190,7 @@ class SqlIndex:
     async def upsert(self, record: dict) -> dict:
         """Insert a row, or replace an existing row's uri, name and keyvalues.
 
-        A different set of keyvalues for an existing CID logs a WARNING naming
-        the keys that changed. `created_at` keeps its first value.
+        `created_at` keeps its first value.
 
         Args:
             record: `cid`, `uri`, `name` and `keyvalues`
@@ -500,9 +478,11 @@ class DsqlIndex(PostgresIndex):
         ipv4 = socket.getaddrinfo(
             self.endpoint, 5432, socket.AF_INET, socket.SOCK_STREAM
         )[0][4][0]
-        ssl = {"sslmode": "verify-full", "sslrootcert": certifi.where()}
-        if psycopg.pq.version() >= 170000:
-            ssl["sslnegotiation"] = "direct"
+        ssl = {
+            "sslmode": "verify-full",
+            "sslrootcert": certifi.where(),
+            "sslnegotiation": "direct",
+        }
         return psycopg.connect(
             host=self.endpoint,
             hostaddr=ipv4,

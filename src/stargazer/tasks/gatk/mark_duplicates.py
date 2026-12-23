@@ -63,12 +63,11 @@ async def mark_duplicates(alignment: Alignment) -> Alignment:
         companions={AlignmentIndex: output_bam.with_suffix(".bai")},
     )
 
-    if metrics_file.exists():
-        await DuplicateMetrics.store(
-            metrics_file,
-            sample_id=alignment.sample_id,
-            tool="gatk_mark_duplicates",
-            alignment_cid=marked_bam.cid,
-        )
+    await DuplicateMetrics.store(
+        metrics_file,
+        sample_id=alignment.sample_id,
+        tool="gatk_mark_duplicates",
+        alignment_cid=marked_bam.cid,
+    )
 
     return marked_bam
