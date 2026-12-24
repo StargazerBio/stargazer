@@ -1,5 +1,6 @@
 """Tests for remote file fetching, against a local HTTP server."""
 
+import asyncio
 import hashlib
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from stargazer.utils import fetch
 from stargazer.utils.fetch import RemoteFile, fetch_remote, geo_supplementary_url
 
 BODY = b"barcode-1\nbarcode-2\n" * 100_000
@@ -165,3 +167,32 @@ class TestGeoSupplementaryUrl:
         """Anything that is not GSM or GSE plus digits is refused."""
         with pytest.raises(ValueError, match="accession"):
             geo_supplementary_url(accession, "f.gz")
+
+
+async def test_stalled_connection_times_out_but_slow_download_does_not(
+    downloads: Path, monkeypatch
+):
+    """Only silence ends a download: a body trickling in past the stall limit completes."""
+    monkeypatch.setattr(
+        fetch, "TIMEOUT", fetch.aiohttp.ClientTimeout(total=None, sock_read=0.3)
+    )
+    mode = {"stall": True}
+
+    async def serve(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse(headers={"Content-Length": "4"})
+        await response.prepare(request)
+        for byte in (b"a", b"b", b"c", b"d"):
+            await response.write(byte)
+            await asyncio.sleep(2 if mode["stall"] else 0.15)
+        return response
+
+    app = web.Application()
+    app.router.add_get("/data/slow.bin", serve)
+    async with TestServer(app) as srv:
+        url = str(srv.make_url("/data/slow.bin"))
+        with pytest.raises(TimeoutError):
+            await fetch_remote(RemoteFile(url), downloads)
+        mode["stall"] = False
+        fetched = await fetch_remote(RemoteFile(url), downloads)
+
+    assert fetched.path.read_bytes() == b"abcd"

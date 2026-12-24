@@ -3,7 +3,8 @@
 
 `fetch_remote()` streams a `RemoteFile` into a directory: to a `.part` file
 first, checked against whatever the caller pinned (size, sha256, md5), then
-renamed into place. A destination that already verifies is returned without a
+renamed into place. The download has no limit on its total time, only on a
+connection that delivers nothing for 60 s. A destination that already verifies is returned without a
 request. With no hash pinned the sha256 of what arrived is computed and
 reported, so the caller can pin it next time. The `FetchedFile` it returns
 carries the path and the `{url, bytes, sha256}` a manifest records.
@@ -25,7 +26,7 @@ import aiofiles
 import aiohttp
 
 CHUNK_BYTES = 1024 * 1024
-TIMEOUT = aiohttp.ClientTimeout(total=3600, sock_connect=30)
+TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=60)
 GEO_BASE = "https://ftp.ncbi.nlm.nih.gov/geo"
 _GEO_ACCESSION = re.compile(r"(GSM|GSE)(\d+)")
 
