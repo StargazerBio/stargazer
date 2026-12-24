@@ -30,7 +30,7 @@ A notebook lists what it needs in its header, the `# /// script` block at the to
 # ///
 ```
 
-Each notebook gets its own environment, so the tool is on that notebook's path. The last line installs the SDK the image carries, so the notebook runs the image's release and its tasks' images install that release; keep it, and the `python` pin.
+Each notebook gets its own environment, so the tool is on that notebook's path. The last line installs the SDK the image carries, so the notebook runs the image's release and its tasks' images install that release; keep it while you work on the notebook ([publishing](#pinning-a-published-notebook) replaces it with a version), and always keep the `python` pin.
 
 What the header lists depends on where its tasks run. A notebook that sends the SDK's scRNA-seq tasks to the cluster and plots what comes back lists only what its cells import, here `matplotlib` beside the two above. To run those tasks on this machine too, add what they import, here `"scanpy"`, with `"igraph"` for Leiden clustering. The header of the domain's `env.py` (`src/stargazer/tasks/scrna/env.py`) is the full list. The alignment and GATK tasks call the tools `gatk4`, `samtools`, `bwa` and `bwa-mem2`.
 
@@ -59,12 +59,62 @@ Either way, the SDK your run was submitted with goes on top: your checkout's sou
 
 The environment needs nothing else of Stargazer's. A hosted project gives every task pod where its store and index are and who owns its outputs. `secrets=STARGAZER_SECRETS` lets the task publish assets and start other tasks; a task that does neither can leave it off. A task that starts another task without it fails when the platform refuses the child's launch. Leaving `image=` off a task defined in a notebook fails on the cluster when the pod imports the notebook, since the default image has neither marimo nor Stargazer. On a local devbox cluster, also pass `env_vars=STARGAZER_ENV_VARS` (from `stargazer.config`): without it, a task that stores an asset stops with an error naming the two missing variables.
 
+## Pinning a published notebook
+
+While you write a notebook, its tasks' images follow its header and the SDK's release. A published notebook should keep running what it was published with, so before publishing, pin two things:
+
+1. **The SDK's release, in the header.** Give `stargazer-bio` an exact version, and delete its `{ path = "/stargazer" }` line under `[tool.pixi.pypi-dependencies]`, which would win over it:
+
+    ```python
+    # dependencies = [
+    #   "marimo",
+    #   "stargazer-bio==2026.12.10",
+    # ]
+    ```
+
+2. **Every task environment's image, by digest, in the setup block.** That's each environment the notebook defines, and each SDK environment whose tasks or workflows it runs:
+
+    ```python
+    import flyte
+    from stargazer.tasks.scrna.env import scrna_env
+
+    scrna_env.image = flyte.Image.from_base(
+        "ghcr.io/stargazerbio/stargazer-scrna@sha256:<digest>"
+    )
+
+    my_env = flyte.TaskEnvironment(
+        name="my-tasks",
+        image=flyte.Image.from_base("<registry>/<repository>@sha256:<digest>"),
+        depends_on=[scrna_env],
+    )
+    ```
+
+    An SDK environment's image has to be a `flyte.Image`; a plain string fails when the run is submitted. Setting it covers every task on that environment, the ones an SDK workflow calls included.
+
+**An SDK environment's image is public**, at `ghcr.io/stargazerbio/stargazer-<domain>`, tagged with its release. A release's image is pushed when a notebook first pins it ([Contributing](contributing.md#publishing-a-task-image)). This prints a tag's digest:
+
+```bash
+docker buildx imagetools inspect ghcr.io/stargazerbio/stargazer-scrna:2026.12.10
+```
+
+**Your notebook's own image** is the one its last run built, in your project's registry. Submit that run with the release the header names installed: one submitted from a checkout builds from the checkout's source, which no release matches. The run's tasks show the image as a tag; the digest is what the registry holds under it.
+
+Then run the notebook once more, pinned, before publishing it.
+
+A pinned environment ignores the header: nothing is built, and a package added to the header later reaches your cells but not your tasks. To change what a task runs on, go back to `notebook_image(__file__, ...)`, run it, and pin the new image.
+
+A pin lasts as long as its image. The hosted project registry archives an image nobody has pulled for 60 days and deletes it 90 days after that, so a notebook left unused that long needs its own image built and pinned again, from its header. Only people on the same deployment can pull that image; to run the notebook elsewhere, build one from the header there.
+
+**A digest fixes the software, not every last digit.** Two runs on the same images and inputs can round floating-point values differently, by about one part in a million, and later steps can amplify it: a cell at a cutoff is kept in one run and dropped in the other, or Leiden finds nearly the same clusters and numbers them differently. So report a clustering result by its marker genes or cell types, never by cluster number, and run a headline figure twice before publishing it as exact.
+
+The notebook's own kernel still installs from its header each time it opens. Do the work a result rests on in tasks, and give the packages your cells use exact versions.
+
 ## At your own risk
 
 These work, but the guarantees above don't cover them:
 
-- **Any other image** on your notebook's own `TaskEnvironment`, such as `flyte.Image.from_debian_base(...)` with layers added, or `flyte.Image.from_base`.
-- **An unlocked notebook header.** Its cluster image can resolve differently from one build to the next, so the header alone doesn't pin what a run gets.
+- **Any other image** on your notebook's own `TaskEnvironment`, such as `flyte.Image.from_debian_base(...)` with layers added, or `flyte.Image.from_base` on anything but [an image pinned from a run](#pinning-a-published-notebook).
+- **An unlocked notebook header.** Its cluster image can resolve differently from one build to the next, so the header alone doesn't pin what a run gets; [an image digest](#pinning-a-published-notebook) does.
 - **An SDK task run on this machine** gets the versions your header resolved, not the ones its domain's lock pins. The cluster's run is the reproducible one.
 - **A tool with no build for your machine.** Run its tasks on the cluster, or open the notebook in the Stargazer image.
 

@@ -116,6 +116,28 @@ docker build -f runtime/Dockerfile -t ghcr.io/stargazerbio/stargazer:latest .
 
 Merges to `main` publish it; the tag above lets `docker run` resolve your local build by the published name.
 
+## Publishing a task image
+
+A published notebook pins an SDK environment's image by digest ([Where Your Code Runs](where-your-code-runs.md#pinning-a-published-notebook)), so the image has to be public. Build it from the released package, in an environment of its own, and push it to GHCR with a token that can write the org's packages (`docker login ghcr.io`):
+
+```bash
+uv venv --python 3.14 /tmp/task-image
+uv pip install --python /tmp/task-image/bin/python "stargazer-bio==2026.12.10"
+cd /tmp && FLYTE_IMAGE_REGISTRY=ghcr.io/stargazerbio /tmp/task-image/bin/python -c "
+import flyte
+flyte.init(image_builder='local')
+from stargazer.tasks.scrna.env import scrna_env
+print(flyte.build(scrna_env.image).uri)"
+```
+
+Then tag what it printed with the release. Never move a release's tag to another build:
+
+```bash
+docker buildx imagetools create -t ghcr.io/stargazerbio/stargazer-scrna:2026.12.10 <printed image>
+```
+
+Build it with Docker as above rather than copying one from the hosted registry: Union builds its images in a format Docker can't unpack.
+
 ## Releasing
 
 Every merge to `main` that changes `runtime/`, `src/`, `pyproject.toml`, `pixi.lock` or the **Release** workflow itself (`.github/workflows/release.yml`) makes it publish the notebook image to `ghcr.io/stargazerbio/stargazer` under the commit's full SHA, then commit to `StargazerBio/infra`'s `main` a pin of the package and the pods' image on that commit. It needs the repository secret `INFRA_PR_TOKEN`, a token that can push to that repository. The hosted dashboard picks the commit up at its next deploy from infra.
