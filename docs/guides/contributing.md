@@ -118,7 +118,7 @@ Merges to `main` publish it; the tag above lets `docker run` resolve your local 
 
 ## Publishing a task image
 
-A published notebook pins an SDK environment's image by digest ([Where Your Code Runs](where-your-code-runs.md#pinning-a-published-notebook)), so the image has to be public. Build it from the released package, in an environment of its own, and push it to GHCR with a token that can write the org's packages (`docker login ghcr.io`):
+A published notebook can pin an SDK environment's image by digest ([Where Your Code Runs](where-your-code-runs.md#pinning-a-published-notebook)), which needs the image to be public. Build it from the released package, in an environment of its own, and push it to GHCR with a token that can write the org's packages (`docker login ghcr.io`):
 
 ```bash
 uv venv --python 3.14 /tmp/task-image

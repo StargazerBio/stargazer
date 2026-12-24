@@ -30,7 +30,7 @@ A notebook lists what it needs in its header, the `# /// script` block at the to
 # ///
 ```
 
-Each notebook gets its own environment, so the tool is on that notebook's path. The last line installs the SDK the image carries, so the notebook runs the image's release and its tasks' images install that release; keep it while you work on the notebook ([publishing](#pinning-a-published-notebook) replaces it with a version), and always keep the `python` pin.
+Each notebook gets its own environment, so the tool is on that notebook's path. The last line installs the SDK the image carries, so the notebook runs the image's release and its tasks' images install that release; keep it while you work on the notebook ([pinning a finished notebook](#pinning-a-published-notebook) replaces it with a version), and always keep the `python` pin.
 
 What the header lists depends on where its tasks run. A notebook that sends the SDK's scRNA-seq tasks to the cluster and plots what comes back lists only what its cells import, here `matplotlib` beside the two above. To run those tasks on this machine too, add what they import, here `"scanpy"`, with `"igraph"` for Leiden clustering. The header of the domain's `env.py` (`src/stargazer/tasks/scrna/env.py`) is the full list. The alignment and GATK tasks call the tools `gatk4`, `samtools`, `bwa` and `bwa-mem2`.
 
@@ -61,7 +61,7 @@ The environment needs nothing else of Stargazer's. A hosted project gives every 
 
 ## Pinning a published notebook
 
-While you write a notebook, its tasks' images follow its header and the SDK's release. A published notebook should keep running what it was published with, so before publishing, pin two things:
+While you write a notebook, its tasks' images follow its header and the SDK's release. Once a published notebook is final, we encourage you to pin its images by digest, so it keeps running what you finished it with. Pinning is optional, and there's no need for it while the notebook is still changing. It takes two steps:
 
 1. **The SDK's release, in the header.** Give `stargazer-bio` an exact version, and delete its `{ path = "/stargazer" }` line under `[tool.pixi.pypi-dependencies]`, which would win over it:
 
@@ -99,7 +99,7 @@ docker buildx imagetools inspect ghcr.io/stargazerbio/stargazer-scrna:2026.12.10
 
 **Your notebook's own image** is the one its last run built, in your project's registry. Submit that run with the release the header names installed: one submitted from a checkout builds from the checkout's source, which no release matches. The run's tasks show the image as a tag; the digest is what the registry holds under it.
 
-Then run the notebook once more, pinned, before publishing it.
+Then run the notebook once more, pinned, to check it.
 
 A pinned environment ignores the header: nothing is built, and a package added to the header later reaches your cells but not your tasks. To change what a task runs on, go back to `notebook_image(__file__, ...)`, run it, and pin the new image.
 
